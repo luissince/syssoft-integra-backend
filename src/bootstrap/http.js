@@ -1,7 +1,8 @@
 const { ClientError } = require("../tools/Error");
+const ErrorAxios = require("../tools/ErrorAxios");
 const logger = require("../tools/Logger");
 const { sendClient, sendError } = require("../tools/Message");
-const ErrorResponse = require("../tools/ErrorAxios");
+const axios = require("axios");
 
 module.exports = function startHttpServer(app) {
     // middleware 404
@@ -10,12 +11,18 @@ module.exports = function startHttpServer(app) {
     });
 
     // middleware global de errores (SIEMPRE al final)
-    app.use((err, req, res, next) => {     
+    app.use((err, req, res, next) => {
         if (err instanceof ClientError) {
             return sendClient(res, {
                 message: err.message || "Error de cliente",
                 body: err.body ?? null
             }, "Client Error", err);
+        }
+
+        if (axios.isAxiosError(err)) {
+            console.log(err.response)
+            const errorAxios = new ErrorAxios(err);
+            return sendError(res, errorAxios.getMessage(), " Axios", err);
         }
 
         return sendError(res, "Se produjo un error de servidor, intente nuevamente.", "Server", err);

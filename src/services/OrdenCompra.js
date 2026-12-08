@@ -1,9 +1,11 @@
-const { currentDate, currentTime, generateAlphanumericCode, generateNumericCode, sleep } = require('../tools/Tools');
+const { currentDate, currentTime, generateAlphanumericCode, generateNumericCode, sleep, calculateTaxBruto, calculateTax, formatNumberWithZeros, renderTemplate, formatDecimal, rounded } = require('../tools/Tools');
 const { sendSuccess, sendError, sendSave, sendFile, sendClient } = require('../tools/Message');
 const conec = require('../database/mysql-connection');
 const { default: axios } = require('axios');
 const firebaseService = require('../common/fire-base');
-const { noImageUrl } = require('../common/constants/paths.constants');
+const { noImageUrl, cssUrl, logoUrl } = require('../common/constants/paths.constants');
+const { ClientError } = require('../tools/Error');
+const NumberLleters = require('../tools/NumberLleters');
 
 class OrdenCompra {
 
@@ -649,9 +651,9 @@ class OrdenCompra {
         }
     }
 
-    async documentsPdfInvoicesOrList(req, res) {
+    async pdfDocumentOrPreview(req, res) {
         try {
-            const { idOrdenCompra, size } = req.params;
+            const { idOrdenCompra, type, size } = req.params;
 
             const empresa = await conec.query(`
             SELECT
@@ -663,6 +665,10 @@ class OrdenCompra {
                 tipoEnvio
             FROM 
                 empresa`);
+
+            if (empresa.length === 0) {
+                throw new ClientError("No se pudo obtener datos de empresa, vuelve a recargar la vista.");
+            }
 
             const ordenCompra = await conec.query(`
             SELECT 
@@ -700,6 +706,10 @@ class OrdenCompra {
                 idOrdenCompra
             ]);
 
+            if (ordenCompra.length === 0) {
+                throw new ClientError("No se pudo obtener datos de la orden de compra, vuelve a recargar la vista.");
+            }
+
             const sucursal = await conec.query(`
             SELECT 
                 s.nombre,
@@ -719,6 +729,10 @@ class OrdenCompra {
                 s.idSucursal = ?`, [
                 ordenCompra[0].idSucursal
             ]);
+
+            if (sucursal.length === 0) {
+                throw new ClientError("No se pudo obtener datos del sucursal, vuelve a recargar la vista.")
+            }
 
             const detalles = await conec.query(` 
             SELECT 
@@ -748,99 +762,194 @@ class OrdenCompra {
             ]);
 
             const bancos = await conec.query(`
-                SELECT 
-                    nombre,
-                    numCuenta,
-                    cci
-                FROM
-                    banco
-                WHERE 
-                    reporte = 1 AND idSucursal = ?`, [
+            SELECT 
+                nombre,
+                numCuenta,
+                cci
+            FROM
+                banco
+            WHERE 
+                reporte = 1 AND idSucursal = ?`, [
                 ordenCompra[0].idSucursal
             ]);
 
-            return {
-                "size": size,
-                "company": {
+            const subTotal = detalles.reduce((accumulator, item) => {
+                const total = item.costo * item.cantidad;
+                return accumulator + calculateTaxBruto(item.porcentaje, total);
+            }, 0);
+
+            const impuestos = detalles.reduce((
+                accumulator,
+                item,
+            ) => {
+                const total = item.cantidad * item.costo;
+                const subTotal = calculateTaxBruto(item.porcentaje, total);
+                const monto = calculateTax(item.porcentaje, subTotal);
+
+                const existingImpuesto = accumulator.find(
+                    (imp) => imp.idImpuesto === item.idImpuesto,
+                );
+
+                if (existingImpuesto) {
+                    existingImpuesto.monto += monto;
+                } else {
+                    const tax = {
+                        idImpuesto: item.idImpuesto,
+                        nombre: item.impuesto,
+                        monto: monto,
+                    };
+                    accumulator.push(tax);
+                }
+
+                return accumulator;
+            },
+                [],
+            );
+
+            const total = detalles.reduce(
+                (accumulator, item) => accumulator + item.costo * item.cantidad,
+                0,
+            );
+
+            const numeracion = formatNumberWithZeros(
+                ordenCompra[0].numeracion,
+            );
+            const title = `ORDEN DE COMPRA ${ordenCompra[0].serie}-${numeracion} - ${ordenCompra[0].informacion}`;
+
+            const template =
+                type === 'document'
+                    ? size === 'A4' ? 'orden-compra/document/a4' : 'orden-compra/document/ticket'
+                    : 'orden-compra/preview/a4';
+
+            const html = await renderTemplate(template, {
+                formatDecimal,
+                style: cssUrl,
+                icon: logoUrl,
+                title: title,
+                empresa: {
                     ...empresa[0],
                     rutaLogo: firebaseService.getUrl(empresa[0].rutaLogo),
                 },
-                "branch": {
-                    "nombre": sucursal[0].nombre,
-                    "telefono": sucursal[0].telefono,
-                    "celular": sucursal[0].celular,
-                    "email": sucursal[0].email,
-                    "paginaWeb": empresa[0].paginaWeb,
-                    "direccion": sucursal[0].direccion,
-                    "ubigeo": {
-                        "departamento": sucursal[0].departamento,
-                        "provincia": sucursal[0].provincia,
-                        "distrito": sucursal[0].distrito
+                sucursal: {
+                    nombre: sucursal[0].nombre,
+                    telefono: sucursal[0].telefono,
+                    celular: sucursal[0].celular,
+                    email: sucursal[0].email,
+                    paginaWeb: empresa[0].paginaWeb,
+                    direccion: sucursal[0].direccion,
+                    ubigeo: {
+                        departamento: sucursal[0].departamento,
+                        provincia: sucursal[0].provincia,
+                        distrito: sucursal[0].distrito
                     }
                 },
-                "purchaseOrder": {
-                    "fecha": ordenCompra[0].fecha,
-                    "hora": ordenCompra[0].hora,
-                    "nota": ordenCompra[0].nota,
-                    "comprobante": {
-                        "nombre": ordenCompra[0].comprobante,
-                        "serie": ordenCompra[0].serie,
-                        "numeracion": ordenCompra[0].numeracion
+                ordenCompra: {
+                    fecha: ordenCompra[0].fecha,
+                    hora: ordenCompra[0].hora,
+                    nota: ordenCompra[0].nota,
+                    comprobante: {
+                        nombre: ordenCompra[0].comprobante,
+                        serie: ordenCompra[0].serie,
+                        numeracion: ordenCompra[0].numeracion
                     },
-                    "proveedor": {
-                        "documento": ordenCompra[0].documento,
-                        "informacion": ordenCompra[0].informacion,
-                        "direccion": ordenCompra[0].direccion
+                    proveedor: {
+                        documento: ordenCompra[0].documento,
+                        informacion: ordenCompra[0].informacion,
+                        direccion: ordenCompra[0].direccion
                     },
-                    "moneda": {
-                        "nombre": ordenCompra[0].moneda,
-                        "simbolo": ordenCompra[0].simbolo,
-                        "codiso": ordenCompra[0].codiso
+                    moneda: {
+                        nombre: ordenCompra[0].moneda,
+                        simbolo: ordenCompra[0].simbolo,
+                        codiso: ordenCompra[0].codiso
                     },
-                    "usuario": {
-                        "apellidos": ordenCompra[0].apellidos,
-                        "nombres": ordenCompra[0].nombres
+                    usuario: {
+                        apellidos: ordenCompra[0].apellidos,
+                        nombres: ordenCompra[0].nombres
                     },
-                    "ordenCompraDetalles": detalles.map(item => {
-                        return {
-                            "id": item.id,
-                            "cantidad": item.cantidad,
-                            "costo": item.costo,
-                            "producto": {
-                                "codigo": item.codigo,
-                                "nombre": item.nombre,
-                                "imagen": firebaseService.getUrl(item.imagen) ?? noImageUrl,
-                            },
-                            "medida": {
-                                "nombre": item.medida,
-                            },
-                            "impuesto": {
-                                "idImpuesto": item.idImpuesto,
-                                "nombre": item.impuesto,
-                                "porcentaje": item.porcentaje,
-                            },
-
-                        }
-                    }),
                 },
-                "banks": bancos
+                detalles: detalles.map(item => {
+                    return {
+                        id: item.id,
+                        cantidad: item.cantidad,
+                        costo: item.costo,
+                        producto: {
+                            codigo: item.codigo,
+                            nombre: item.nombre,
+                            imagen: firebaseService.getUrl(item.imagen) ?? noImageUrl,
+                        },
+                        medida: {
+                            nombre: item.medida,
+                        },
+                        impuesto: {
+                            idImpuesto: item.idImpuesto,
+                            nombre: item.impuesto,
+                            porcentaje: item.porcentaje,
+                        },
+
+                    }
+                }),
+                subTotal,
+                impuestos,
+                total,
+                importLetras: new NumberLleters().getResult(
+                    String(rounded(total)),
+                    ordenCompra[0].moneda,
+                ),
+                bancos: bancos
+            });
+
+            const options = {
+                method: 'POST',
+                url: `${process.env.APP_PDF}/html-to-pdf`,
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                data: {
+                    title: title,
+                    htmlContent: html,
+                    paper: {
+                        paperType: size,
+                        width: 0,
+                        height: 0,
+                    },
+                    outputType: 'pdf'
+                },
+                timeout: 60000,
+                responseType: 'arraybuffer'
             };
+
+            const response = await axios.request(options);
+            return sendFile(res, response);
         } catch (error) {
-            throw new Error(error.message);
+            if (error instanceof ClientError) {
+                return sendClient(res, error.message, "Compra/pdfDocumentOrPreview", error);
+            }
+
+            return sendError(res, "Se produjo un error de servidor, intente nuevamente.", "Compra/pdfDocumentOrPreview", error);
         }
     }
 
     async documentsPdfReports(req, res) {
         try {
+            const html = await renderTemplate('orden-compra/list/a4');
+
             const options = {
                 method: 'POST',
-                url: `${process.env.APP_PDF}/order/pdf/reports`,
+                url: `${process.env.APP_PDF}/html-to-pdf`,
                 headers: {
                     'Content-Type': 'application/json',
                 },
                 data: {
-
+                    title: title,
+                    htmlContent: html,
+                    paper: {
+                        paperType: 'a4',
+                        width: 0,
+                        height: 0,
+                    },
+                    outputType: 'pdf'
                 },
+                timeout: 60000,
                 responseType: 'arraybuffer'
             };
 
@@ -855,7 +964,7 @@ class OrdenCompra {
         try {
             const options = {
                 method: 'POST',
-                url: `${process.env.APP_PDF}/order/excel`,
+                url: `${process.env.APP_PDF}/orden-compra/excel`,
                 headers: {
                     'Content-Type': 'application/json',
                 },

@@ -3,7 +3,7 @@ const { sendSuccess, sendError, sendFile, sendClient } = require('../tools/Messa
 const Factura = require('./Factura');
 const { default: axios } = require('axios');
 const conec = require('../database/mysql-connection');
-const ErrorResponse = require('../tools/ErrorAxios');
+const ErrorAxios = require('../tools/ErrorAxios');
 
 const factura = new Factura();
 
@@ -183,7 +183,7 @@ class Sunat {
 
             sendSuccess(res, response.data);
         } catch (error) {
-            const errorResponse = new ErrorResponse(error);
+            const errorResponse = new ErrorAxios(error);
             sendError(res, errorResponse.getMessage(), "Sunat/factura", error)
         }
     }
@@ -324,7 +324,7 @@ class Sunat {
 
             sendSuccess(res, response.data);
         } catch (error) {
-            const errorResponse = new ErrorResponse(error);
+            const errorResponse = new ErrorAxios(error);
             sendError(res, errorResponse.getMessage(), "Sunat/anularBoleta", error)
         }
     }
@@ -441,7 +441,7 @@ class Sunat {
 
             sendSuccess(res, response.data);
         } catch (error) {
-            const errorResponse = new ErrorResponse(error);
+            const errorResponse = new ErrorAxios(error);
             sendError(res, errorResponse.getMessage(), "Sunat/anularFactura", error)
         }
     }
@@ -614,7 +614,7 @@ class Sunat {
 
             sendSuccess(res, response.data);
         } catch (error) {
-            const errorResponse = new ErrorResponse(error);
+            const errorResponse = new ErrorAxios(error);
             sendError(res, errorResponse.getMessage(), "Sunat/guiaRemision", error)
         }
     }
@@ -642,7 +642,7 @@ class Sunat {
 
             sendSuccess(res, response.data);
         } catch (error) {
-            const errorResponse = new ErrorResponse(error);
+            const errorResponse = new ErrorAxios(error);
             sendError(res, errorResponse.getMessage(), "Sunat/consultar", error)
         }
     }
@@ -668,7 +668,7 @@ class Sunat {
             const response = await axios.request(options);
             sendSuccess(res, response.data);
         } catch (error) {
-            const errorResponse = new ErrorResponse(error);
+            const errorResponse = new ErrorAxios(error);
             sendError(res, errorResponse.getMessage(), "Sunat/consultar", error)
         }
     }
@@ -778,7 +778,7 @@ class Sunat {
             const response = await axios.request(options);
             sendSuccess(res, response.data);
         } catch (error) {
-            const errorResponse = new ErrorResponse(error);
+            const errorResponse = new ErrorAxios(error);
             sendError(res, errorResponse.getMessage(), "Sunat/consultar", error)
         }
     }

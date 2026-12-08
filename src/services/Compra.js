@@ -1460,7 +1460,6 @@ class Compra {
             }
 
             return sendError(res, "Se produjo un error de servidor, intente nuevamente.", "Compra/pdfDocumentOrPreview", error);
-
         }
     }
 

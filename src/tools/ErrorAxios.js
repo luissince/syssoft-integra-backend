@@ -1,7 +1,7 @@
 const { default: axios } = require("axios");
 
-class ErrorResponse {
-    message = "Se produjo un error de servidor, intente nuevamente.";
+class ErrorAxios {
+    message = "Se produjo un error al procesar petición externa.";
     body = null;
     status = 500;
     type = "Server";
@@ -11,18 +11,25 @@ class ErrorResponse {
             return;
         }
 
+        if (error.status === 404) {
+            this.type = "Bad Request";
+            this.message = "he requested resource was not found.";
+            this.status = error.status || error.response.status;
+            return;
+        }
+
         if (error.response) {
             const data = error.response.data;
 
             this.status = error.response.status || 502;
-            this.message =
-                data?.message ||
-                (typeof data === "string" ? data : null) ||
-                "Error en el servicio externo.";
+            this.message = data?.message || (typeof data === "string" ? data : null) || "Error en el servicio externo.";
 
             this.body = data?.body ?? null;
             this.type = "External Service";
-        } else if (error.request) {
+            return;
+        }
+
+        if (error.request) {
             this.status = 502;
             this.message = "No se pudo obtener la respuesta del servidor externo.";
             this.type = "Connection";
@@ -58,4 +65,4 @@ class ErrorResponse {
     }
 }
 
-module.exports = ErrorResponse;
+module.exports = ErrorAxios;

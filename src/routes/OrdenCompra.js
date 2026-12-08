@@ -20,47 +20,7 @@ router.put('/update', async (req, res) => await ordenCompra.update(req, res));
 
 router.delete('/cancel', async (req, res) => await ordenCompra.cancel(req, res));
 
-router.get("/documents/pdf/invoices/:idOrdenCompra/:size", async (req, res) => {
-    try {
-        const data = await ordenCompra.documentsPdfInvoicesOrList(req, res);
-
-        const options = {
-            method: 'POST',
-            url: `${process.env.APP_PDF}/purchase-order/pdf/invoices`,
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            data: data,
-            responseType: 'arraybuffer'
-        };
-
-        const response = await axios.request(options);
-        return sendFile(res, response);
-    } catch (error) {
-        return sendError(res, "Se produjo un error de servidor, intente nuevamente.", "OrdenCompra/documentsPdfInvoices", error);
-    }
-});
-
-router.get("/documents/pdf/lists/:idOrdenCompra", async (req, res) => {
-    try {
-        const data = await ordenCompra.documentsPdfInvoicesOrList(req, res);
-
-        const options = {
-            method: 'POST',
-            url: `${process.env.APP_PDF}/purchase-order/pdf/lists`,
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            data: data,
-            responseType: 'arraybuffer'
-        };
-
-        const response = await axios.request(options);
-        return sendFile(res, response);
-    } catch (error) {
-        return sendError(res, "Se produjo un error de servidor, intente nuevamente.", "OrdenCompra/documentsPdfList", error);
-    }
-});
+router.get("/pdf/:type/:idOrdenCompra/:size", async (req, res) => await ordenCompra.pdfDocumentOrPreview(req, res));
 
 router.get("/documents/pdf/reports", async (req, res) => await ordenCompra.documentsPdfReports(req, res));
 
