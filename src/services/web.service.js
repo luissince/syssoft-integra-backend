@@ -39,7 +39,7 @@ class Web {
             const time = currentTime();
 
             // Obtener datos de la web
-            const web = await conec.query(`
+            const web = await conec.execute(connection,`
             SELECT
                 idWeb
             FROM

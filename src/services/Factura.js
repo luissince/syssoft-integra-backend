@@ -1658,7 +1658,7 @@ class Factura {
 
             const subTotal = detalles.reduce((accumulator, item) => {
                 const total = item.precio * item.cantidad;
-                return accumulator + calculateTaxBruto(item.impuesto.porcentaje, total);
+                return accumulator + calculateTaxBruto(item.porcentaje, total);
             }, 0);
 
             const impuestos = detalles.reduce((

@@ -149,8 +149,8 @@ class GuiaRemision {
 
         const listaDetalles = detalles.map(item => {
             return {
-                imagen: firebaseService.getUrl(item.imagen),
                 ...item,
+                imagen: firebaseService.getUrl(item.imagen),
             }
         });
 

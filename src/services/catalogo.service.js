@@ -397,7 +397,7 @@ class Catalogo {
 
         const title = `CATALOGO PRODUCTOS - ${catalogo[0].nombre.toUpperCase()}`;
 
-        const html = await renderTemplate('catalog/a4', {
+        const html = await renderTemplate('catalogo/a4', {
             style: cssUrl,
             icon: logoUrl,
             catalogStyle: catalogCssUrl,
