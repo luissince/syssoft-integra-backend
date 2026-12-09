@@ -80,4 +80,5 @@ module.exports = (app) => {
     app.use('/api/dniruc', require('./dniruc.route'));
     app.use('/api/plazo', require('./plazo.route'));
     app.use('/api/ycloud', require('./ycloud.route'));
+    app.use('/api/dispositivo', require('./dispositivo.route'));
 };

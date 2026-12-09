@@ -1171,7 +1171,7 @@ class Pedido {
         try {
             const options = {
                 method: 'POST',
-                url: `${process.env.APP_PDF}/order/excel`,
+                url: `${process.env.APP_PDF}/pedido/excel`,
                 headers: {
                     'Content-Type': 'application/json',
                 },
