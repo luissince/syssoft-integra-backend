@@ -1,9 +1,10 @@
-const { currentDate, currentTime, generateNumericCode, generateAlphanumericCode } = require('../tools/Tools');
+const { currentDate, currentTime, generateNumericCode, generateAlphanumericCode, renderTemplate, formatNumberWithZeros, rounded, formatDecimal } = require('../tools/Tools');
 const conec = require('../database/mysql-connection');
-const { sendSuccess, sendError, sendSave, sendClient, sendFile } = require('../tools/Message');
 const { default: axios } = require('axios');
 const firebaseService = require('../common/fire-base');
 const { ClientError } = require('../tools/Error');
+const NumberLleters = require('../tools/NumberLleters');
+const { cssUrl, logoUrl } = require('../common/constants/paths.constants');
 
 class Cobro {
 
@@ -352,114 +353,130 @@ class Cobro {
         }
     }
 
-    async documentsPdfInvoices(req, res) {
+    async pdfDocument(req) {
         const { idCobro, size } = req.params;
 
         const empresa = await conec.query(`
-            SELECT
-                documento,
-                razonSocial,
-                nombreEmpresa,
-                paginaWeb,
-                rutaLogo,
-                tipoEnvio
-            FROM 
-                empresa`);
+        SELECT
+            documento,
+            razonSocial,
+            nombreEmpresa,
+            paginaWeb,
+            rutaLogo
+        FROM 
+            empresa`);
 
-        const cobro = await conec.query(`
-            SELECT 
-                DATE_FORMAT(p.fecha, '%d/%m/%Y') AS fecha, 
-                p.hora,
-                p.idSucursal,
-                p.nota,
---
-                c.nombre AS comprobante,
-                p.serie,
-                p.numeracion,
---
-                cp.documento,
-                cp.informacion,
-                cp.direccion,
---
-                m.nombre AS moneda,
-                m.simbolo,
-                m.codiso,
---
-                u.apellidos,
-                u.nombres
-            FROM 
-                cobro AS p
-            INNER JOIN
-                comprobante AS c ON c.idComprobante = p.idComprobante
-            INNER JOIN
-                persona AS cp ON cp.idPersona = p.idPersona
-            INNER JOIN
-                moneda AS m ON m.idMoneda = p.idMoneda
-            INNER JOIN
-                usuario AS u ON u.idUsuario = p.idUsuario
-            WHERE 
-                p.idCobro = ?`, [
-            idCobro
-        ]);
+        if (empresa.length === 0) {
+            throw new ClientError("No se pudo obtener datos de empresa, vuelve a recargar la vista.");
+        }
 
         const sucursal = await conec.query(`
-            SELECT 
-                s.nombre,
-                s.telefono,
-                s.celular,
-                s.email,
-                s.direccion,
+        SELECT 
+            s.nombre,
+            s.telefono,
+            s.celular,
+            s.email,
+            s.direccion,
 
-                ub.departamento,
-                ub.provincia,
-                ub.distrito
-            FROM 
-                sucursal AS s
-            INNER JOIN
-                ubigeo AS ub ON ub.idUbigeo = s.idUbigeo
-            WHERE 
-                s.idSucursal = ?`, [
-            cobro[0].idSucursal
+            ub.departamento,
+            ub.provincia,
+            ub.distrito
+        FROM 
+            sucursal AS s
+        INNER JOIN
+            ubigeo AS ub ON ub.idUbigeo = s.idUbigeo
+        WHERE 
+            s.principal = 1`);
+
+        if (sucursal.length === 0) {
+            throw new ClientError("No se pudo obtener datos del sucursal, vuelve a recargar la vista.")
+        }
+
+        const cobro = await conec.query(`
+        SELECT 
+            DATE_FORMAT(p.fecha, '%d/%m/%Y') AS fecha, 
+            p.hora,
+            p.idSucursal,
+            p.nota,
+            --
+            c.nombre AS comprobante,
+            p.serie,
+            p.numeracion,
+            --
+            cp.documento,
+            cp.informacion,
+            cp.direccion,
+            --
+            m.nombre AS moneda,
+            m.simbolo,
+            m.codiso,
+            --
+            u.apellidos,
+            u.nombres
+        FROM 
+            cobro AS p
+        INNER JOIN
+            comprobante AS c ON c.idComprobante = p.idComprobante
+        INNER JOIN
+            persona AS cp ON cp.idPersona = p.idPersona
+        INNER JOIN
+            moneda AS m ON m.idMoneda = p.idMoneda
+        INNER JOIN
+            usuario AS u ON u.idUsuario = p.idUsuario
+        WHERE 
+            p.idCobro = ?`, [
+            idCobro
         ]);
 
         const detalles = await conec.query(` 
-            SELECT 
-                ROW_NUMBER() OVER (ORDER BY gd.idCobroDetalle ASC) AS id,
-                p.codigo AS codigo,
-                p.nombre AS concepto,
-                gd.cantidad,
-                gd.monto
-            FROM 
-                cobroDetalle AS gd
-            INNER JOIN 
-                concepto AS p ON gd.idConcepto = p.idConcepto
-            WHERE 
-                gd.idCobro = ?
-            ORDER BY 
-                gd.idCobroDetalle ASC`, [
+        SELECT 
+            ROW_NUMBER() OVER (ORDER BY gd.idCobroDetalle ASC) AS id,
+            p.codigo AS codigo,
+            p.nombre AS concepto,
+            gd.cantidad,
+            gd.monto
+        FROM 
+            cobroDetalle AS gd
+        INNER JOIN 
+            concepto AS p ON gd.idConcepto = p.idConcepto
+        WHERE 
+            gd.idCobro = ?
+        ORDER BY 
+            gd.idCobroDetalle ASC`, [
             idCobro
         ]);
 
-        return {
+        const numeracion = formatNumberWithZeros(
+            cobro[0].numeracion,
+        );
+        const title = `GUIA DE REMISION ${cobro[0].serie}-${numeracion} - ${cobro[0].informacion}`;
+
+        const template = size === 'A4' ? 'cobro/document/a4' : 'cobro/document/ticket';
+
+        const total = detalles.reduce(
+            (accumulator, item) => accumulator + item.monto * item.cantidad,
+            0,
+        );
+
+        const html = await renderTemplate(template, {
+            formatDecimal,
+            "style": cssUrl,
+            "icon": logoUrl,
+            "title": title,
             "size": size,
-            "company": {
+            "empresa": {
                 ...empresa[0],
                 rutaLogo: firebaseService.getUrl(empresa[0].rutaLogo),
             },
-            "branch": {
-                "nombre": sucursal[0].nombre,
-                "telefono": sucursal[0].telefono,
-                "celular": sucursal[0].celular,
-                "email": sucursal[0].email,
-                "paginaWeb": empresa[0].paginaWeb,
-                "direccion": sucursal[0].direccion,
-                "ubigeo": {
-                    "departamento": sucursal[0].departamento,
-                    "provincia": sucursal[0].provincia,
-                    "distrito": sucursal[0].distrito
+            "sucursal": {
+                ...sucursal[0],
+                ubigeo: {
+                    departamento: sucursal[0].departamento,
+                    provincia: sucursal[0].provincia,
+                    distrito: sucursal[0].distrito
                 }
             },
-            "collection": {
+            "cobro": {
                 "fecha": cobro[0].fecha,
                 "hora": cobro[0].hora,
                 "nota": cobro[0].nota,
@@ -482,28 +499,42 @@ class Cobro {
                     "apellidos": cobro[0].apellidos,
                     "nombres": cobro[0].nombres
                 },
-                "cobroDetalles": detalles.map(item => {
-                    return {
-                        "id": item.id,
-                        "cantidad": item.cantidad,
-                        "monto": item.monto,
-                        "concepto": {
-                            "codigo": item.codigo,
-                            "nombre": item.concepto,
-                        },
-                    }
-                }),
             },
-        };
-    }
+            detalles: detalles.map(item => {
+                return {
+                    "id": item.id,
+                    "cantidad": item.cantidad,
+                    "monto": item.monto,
+                    "concepto": {
+                        "codigo": item.codigo,
+                        "nombre": item.concepto,
+                    },
+                }
+            }),
+            total,
+            importLetras: new NumberLleters().getResult(
+                String(rounded(total)),
+                cobro[0].moneda,
+            ),
+        });
 
-    async documentsPdfReports(req, res) {
         const options = {
             method: 'POST',
-            url: `${process.env.APP_PDF}/collection/pdf/reports`,
+            url: `${process.env.APP_PDF}/html-to-pdf`,
             headers: {
                 'Content-Type': 'application/json',
             },
+            data: {
+                title: title,
+                htmlContent: html,
+                paper: {
+                    paperType: size,
+                    width: 0,
+                    height: 0,
+                },
+                outputType: 'pdf'
+            },
+            timeout: 60000,
             responseType: 'arraybuffer'
         };
 
@@ -511,7 +542,32 @@ class Cobro {
         return response;
     }
 
-    async documentsPdfExcel(req, res) {
+    async pdfList(req, res) {
+        const options = {
+            method: 'POST',
+            url: `${process.env.APP_PDF}/html-to-pdf`,
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            data: {
+                title: title,
+                htmlContent: html,
+                paper: {
+                    paperType: size,
+                    width: 0,
+                    height: 0,
+                },
+                outputType: 'pdf'
+            },
+            timeout: 60000,
+            responseType: 'arraybuffer'
+        };
+
+        const response = await axios.request(options);
+        return response;
+    }
+
+    async excel(req, res) {
         const options = {
             method: 'POST',
             url: `${process.env.APP_PDF}/collection/excel`,
@@ -523,9 +579,7 @@ class Cobro {
 
         const response = await axios.request(options);
         return response.data;
-
     }
-
 }
 
 module.exports = new Cobro();

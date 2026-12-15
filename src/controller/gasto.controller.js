@@ -10,16 +10,16 @@ module.exports = {
     }),
     detail: makeController(gasto.detail, (req) => req),
     cancel: makeController(gasto.cancel, (req) => req),
-    pdf: asyncHandler(async (req, res) => {
-        const data = await gasto.documentsPdfInvoices(req);
+    pdfDocument: asyncHandler(async (req, res) => {
+        const data = await gasto.pdfDocument(req);
         return sendFile(res, data);
     }),
-    list: asyncHandler(async (req, res) => {
-        const data = await gasto.documentsPdfReports(req);
+    pdfList: asyncHandler(async (req, res) => {
+        const data = await gasto.pdfList(req);
         return sendFile(res, data);
     }),
     excel: asyncHandler(async (req, res) => {
-        const data = await gasto.documentsPdfExcel(req);
+        const data = await gasto.excel(req);
         return sendFile(res, data);
     }),
 };

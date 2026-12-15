@@ -61,11 +61,11 @@ services:
     volumes:
       - migaymasa-backend-volumen:/app/src/path
 
-  worker-services:
-    <<: *backend-service
-    image: ${IMAGE_NAME}
-    container_name: ${CONTAINER_NAME}
-    command: node worker.js
+  # worker-services:
+  #   <<: *backend-service
+  #   image: ${IMAGE_NAME}
+  #   container_name: ${CONTAINER_NAME}
+  #   command: node worker.js
 
   # masa-y-miga-services:
   #   <<: *backend-service

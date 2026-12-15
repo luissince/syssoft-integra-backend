@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+
 const cobro = require('../controller/cobro.controller');
 
 router.get("/list", cobro.list);
@@ -10,9 +11,9 @@ router.get("/detail", cobro.detail);
 
 router.delete("/cancel", cobro.cancel);
 
-router.get("/pdf/:idCobro/:size", cobro.pdf);
+router.get("/pdf/:idCobro/:size", cobro.pdfDocument);
 
-router.get("/pdf/reports", cobro.list);
+router.get("/pdf/reports", cobro.pdfList);
 
 router.get("/documents/excel", cobro.excel);
 

@@ -10,16 +10,16 @@ module.exports = {
     }),
     detail: makeController(cobro.detail, (req) => req),
     cancel: makeController(cobro.cancel, (req) => req),
-    pdf: asyncHandler(async (req, res) => {
-        const data = await cobro.documentsPdfInvoices(req);
+    pdfDocument: asyncHandler(async (req, res) => {
+        const data = await cobro.pdfDocument(req);
         return sendFile(res, data);
     }),
-    list: asyncHandler(async (req, res) => {
-        const data = await cobro.documentsPdfReports(req);
+    pdfList: asyncHandler(async (req, res) => {
+        const data = await cobro.pdfList(req);
         return sendFile(res, data);
     }),
     excel: asyncHandler(async (req, res) => {
-        const data = await cobro.documentsPdfExcel(req);
+        const data = await cobro.excel(req);
         return sendFile(res, data);
     }),
 };

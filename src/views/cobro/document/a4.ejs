@@ -3,45 +3,45 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <link rel="stylesheet" href="<%= data.style %>">
-    <title><%= data.title %></title>
+    <link rel="stylesheet" href="<%= style %>">
+    <title><%= title %></title>
   </head>
   <body>
     <main class="pl-20 pr-20">
       <div class="flex justify-content-between pb-10">   
         <div>
           <img  
-          src="<%= data.company.rutaLogo ?? data.icon %>"
+          src="<%= empresa.rutaLogo ?? icon %>"
           width="100" 
           height="100"
           />
         </div>
         
         <div class="w-40p text-center">
-          <h3><%= data.company.nombreEmpresa %></h3>
-            <p><%= data.branch.direccion %> </p>
-            <p><%= data.branch.ubigeo.departamento %> - <%= data.branch.ubigeo.provincia %> - <%= data.branch.ubigeo.distrito %></p>
-            <p><%= data.branch.telefono %> | <%= data.branch.celular %></p>
-            <p><%= data.branch.paginaWeb %> | <%= data.branch.email %>m</p>
+          <h3><%= empresa.nombreEmpresa %></h3>
+            <p><%= sucursal.direccion %> </p>
+            <p><%= sucursal.ubigeo.departamento %> - <%= sucursal.ubigeo.provincia %> - <%= sucursal.ubigeo.distrito %></p>
+            <p><%= sucursal.telefono %> | <%= sucursal.celular %></p>
+            <p><%= sucursal.paginaWeb %> | <%= sucursal.email %>m</p>
         </div>
     
         <div class="text-center border-1 border-solid flex flex-column justify-content-center pl-20 pr-20 pt-10 pb-10">
-          <h3>RUC: <%= data.company.documento %></h3>
-          <p><%= data.collection.comprobante.nombre %></p>
-          <p><%= data.collection.comprobante.serie %>-<%= data.collection.comprobante.numeracion %></p>
+          <h3>RUC: <%= empresa.documento %></h3>
+          <p><%= cobro.comprobante.nombre %></p>
+          <p><%= cobro.comprobante.serie %>-<%= cobro.comprobante.numeracion %></p>
         </div>
       </div>
 
       <div class="flex justify-content-between pt-10 pb-10">
         <div class="w-50p">
-          <p><span class="font-weight-bold">RUC / DNI:</span> <%= data.collection.cliente.documento %></p>
-          <p><span class="font-weight-bold">CLIENTE:</span> <%= data.collection.cliente.informacion %></p>
-          <p><span class="font-weight-bold">DIRECCION:</span> <%= data.collection.cliente.direccion %></p>
+          <p><span class="font-weight-bold">RUC / DNI:</span> <%= cobro.cliente.documento %></p>
+          <p><span class="font-weight-bold">CLIENTE:</span> <%= cobro.cliente.informacion %></p>
+          <p><span class="font-weight-bold">DIRECCION:</span> <%= cobro.cliente.direccion %></p>
         </div>
     
         <div class="w-50p">
-            <p><span class="font-weight-bold">FECHA EMISION:</span> <%= data.collection.fecha %> <%= data.collection.hora %></p>
-            <p><span class="font-weight-bold">MONEDA:</span> <%= data.collection.moneda.nombre %>  - <%= data.collection.moneda.codiso %></p>
+            <p><span class="font-weight-bold">FECHA EMISION:</span> <%= cobro.fecha %> <%= cobro.hora %></p>
+            <p><span class="font-weight-bold">MONEDA:</span> <%= cobro.moneda.nombre %>  - <%= cobro.moneda.codiso %></p>
         </div>
       </div>
 
@@ -57,7 +57,7 @@
             </tr>
           </thead>
           <tbody>
-            <% for (const item of data.collection.cobroDetalles) { %>
+            <% for (const item of detalles) { %>
             <tr>
               <td class="text-center"><p><%= item.id %></p></td>
               <td class="text-center"><p><%= formatDecimal(item.cantidad) %></p></td>
@@ -79,7 +79,7 @@
       <div class="flex justify-content-between align-items-center pt-10 pb-10">
         <div class="w-50p">
           <h3 class="mb-5">MONTO EN LETRAS</h3>
-          <p>SON: <%= data.importLetras %></p>
+          <p>SON: <%= importLetras %></p>
         </div>
     
         <div class="w-30p">
@@ -87,21 +87,21 @@
             <tbody>
               <tr>
                 <th class="text-left"><p>TOTAL:</p></th>
-                <th class="text-right"><p><%= data.collection.moneda.simbolo %> <%= formatDecimal(data.total) %></p></th>
+                <th class="text-right"><p><%= cobro.moneda.simbolo %> <%= formatDecimal(total) %></p></th>
               </tr>
             </tbody>
           </table>
         </div>
       </div>
 
-      <% if (data.collection.nota) { %>
+      <% if (cobro.nota) { %>
         <div class="pt-10 pb-10">
           <h3 class="mb-5">NOTA:</h3>
-          <p>* <%= data.collection.nota %></p>
+          <p>* <%= cobro.nota %></p>
         </div>
       <% } %>  
 
-      <% if (data.company.tipoEnvio === 0) { %>
+      <% if (empresa.tipoEnvio === 0) { %>
         <p class="text-danger font-weight-bold text-center">           
             Representación Impresa del pre comprobante. No tiene Validez!
         </p>

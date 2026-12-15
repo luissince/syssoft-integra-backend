@@ -3,7 +3,9 @@ const { currentDate, currentTime } = require('../tools/Tools');
 
 class Acceso {
 
-    async accesos(idPerfil) {
+    async accesos(req) {
+        const idPerfil = req.params.idPerfil;
+
         const menu = await conec.query(`
             SELECT 
                 m.idMenu,
@@ -76,7 +78,9 @@ class Acceso {
         return { menu, subMenu, privilegio, perfilSucursales };
     }
 
-    async save(data) {
+    async save(req) {
+        const data = req.body;
+
         let connection = null;
         try {
             connection = await conec.beginTransaction();
@@ -152,7 +156,9 @@ class Acceso {
         }
     }
 
-    async update(data) {
+    async update(req) {
+        const data = req.body;
+
         let connection = null;
         try {
 

@@ -12,6 +12,8 @@ router.get('/detail/:idCatalogo', catalogo.detail);
 
 router.post('/update', catalogo.update);
 
-router.get("/documents/pdf/:idCatalogo", catalogo.documentsPdfCatalog);
+router.get("/pdf/:idCatalogo", catalogo.pdf);
+
+router.post("/pdf/webhook/", catalogo.pdfWebhook);
 
 module.exports = router;
