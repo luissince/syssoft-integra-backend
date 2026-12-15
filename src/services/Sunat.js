@@ -491,7 +491,7 @@ class Sunat {
                 vt.numeracion AS numeracionRef,
 
                 -- DESTINATARIO
-                tp.codigo AS codDestino,
+                td.codigo AS codDestino,
                 p.documento AS documentoDestino,
                 p.informacion AS informacionDestino,
                 -- 
@@ -503,7 +503,7 @@ class Sunat {
             INNER JOIN 
                 persona AS p ON p.idPersona = gui.idPersona
             INNER JOIN 
-                tipoDocumento AS tp ON tp.idTipoDocumento = p.idTipoDocumento 
+                tipoDocumento AS td ON td.idTipoDocumento = p.idTipoDocumento 
             INNER JOIN 
                 ubigeo AS ubp ON ubp.idUbigeo = gui.idUbigeoPartida
             INNER JOIN 
