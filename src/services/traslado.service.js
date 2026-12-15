@@ -10,7 +10,7 @@ class Traslado {
 
     async list(req) {
 
-        const lista = await conec.procedure(`CALL Listar_Traslado(?,?,?,?,?,?,?,?)`, [
+        const result = await conec.procedureAll(`CALL Listar_Traslado(?,?,?,?,?,?,?,?)`, [
             parseInt(req.query.opcion),
             req.query.buscar,
             req.query.idSucursal,
@@ -21,7 +21,7 @@ class Traslado {
             parseInt(req.query.filasPorPagina)
         ])
 
-        const resultLista = await Promise.all(lista.map(async function (item, index) {
+        const resultLista = await Promise.all(result[0].map(async function (item, index) {
             const guiaRemision = await conec.query(`
             SELECT 
                 COUNT(*) AS total
@@ -39,16 +39,7 @@ class Traslado {
             }
         }));
 
-        const total = await conec.procedure(`CALL Listar_Traslado_Count(?,?,?,?,?,?)`, [
-            parseInt(req.query.opcion),
-            req.query.buscar,
-            req.query.idSucursal,
-            req.query.idTipoTraslado,
-            req.query.fechaInicio,
-            req.query.fechaFinal,
-        ]);
-
-        return { "result": resultLista, "total": total[0].Total };
+        return { "result": resultLista, "total": Number(result[1]?.[0]?.Total ?? 0)};
     }
 
     async detail(req) {
@@ -57,6 +48,11 @@ class Traslado {
             a.idTraslado,
             DATE_FORMAT(a.fecha, '%d/%m/%Y') AS fecha,
             a.hora,
+
+            c.nombre AS comprobante,
+            a.serie,
+            a.numeracion,
+
             a.observacion,
             tt.nombre AS tipo,
             mt.nombre AS motivo,
@@ -68,6 +64,8 @@ class Traslado {
             CONCAT(u.nombres, ', ', u.apellidos) AS usuarioNombre
         FROM 
             traslado AS a
+        INNER JOIN 
+            comprobante AS c ON c.idComprobante = a.idComprobante
         INNER JOIN 
             tipoTraslado AS tt ON tt.idTipoTraslado = a.idTipoTraslado
         INNER JOIN 
@@ -127,6 +125,7 @@ class Traslado {
 
             // Extrae los datos relevantes de la solicitud
             const {
+                idComprobante,
                 idTipoTraslado,
                 idMotivoTraslado,
                 idSucursalOrigen,
@@ -146,28 +145,58 @@ class Traslado {
             const result = await conec.execute(connection, 'SELECT idTraslado FROM traslado');
             const idTraslado = generateAlphanumericCode("TL0001", result, 'idTraslado');
 
+            // Obtener la serie y numeración del comprobante.
+            const comprobante = await conec.execute(connection, `
+            SELECT 
+                serie,
+                numeracion 
+            FROM 
+                comprobante 
+            WHERE 
+                idComprobante  = ?`, [
+                idComprobante
+            ]);
+
+            const cobros = await conec.execute(connection, `
+            SELECT 
+                numeracion  
+            FROM 
+                cobro 
+            WHERE 
+                idComprobante = ?`, [
+                idComprobante
+            ]);
+
+            const numeracion = generateNumericCode(comprobante[0].numeracion, cobros, "numeracion");
+
             // Inserta un nuevo registro en la tabla traslado
             await conec.execute(connection, `
             INSERT INTO traslado(
                 idTraslado,
+                idComprobante,
                 idTipoTraslado,
                 idMotivoTraslado,
                 idSucursalOrigen,
                 idAlmacenOrigen,
                 idSucursalDestino,
                 idAlmacenDestino,
+                serie,
+                numeracion,
                 observacion,
                 fecha,
                 hora,
                 idUsuario
-            ) VALUES(?,?,?,?,?,?,?,?,?,?,?)`, [
+            ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [
                 idTraslado,
+                idComprobante,
                 idTipoTraslado,
                 idMotivoTraslado,
                 idSucursalOrigen,
                 idAlmacenOrigen,
                 idSucursalDestino,
                 idAlmacenDestino,
+                comprobante[0].serie,
+                numeracion,
                 observacion,
                 date,
                 time,
@@ -593,6 +622,10 @@ class Traslado {
             tt.nombre AS tipo,
             mt.nombre AS motivo,
 
+            c.nombre AS comprobante,
+            a.serie,
+            a.numeracion,
+
             so.nombre AS sucursalOrigen,
             alo.nombre AS almacenOrigen,
 
@@ -601,6 +634,8 @@ class Traslado {
             a.observacion
         FROM 
             traslado AS a
+        INNER JOIN 
+            comprobante AS c ON c.idComprobante = a.idComprobante
         INNER JOIN 
             tipoTraslado AS tt ON tt.idTipoTraslado = a.idTipoTraslado
         INNER JOIN 
@@ -697,12 +732,72 @@ class Traslado {
         return response;
     }
 
+    async filter(req) {
+        const { filter, idSucursal } = req.params;
+
+        const result = await conec.query(`
+        SELECT 
+            a.idTraslado,
+            
+            c.idComprobante,
+            c.nombre AS nombreComprobante,
+            a.serie,
+            a.numeracion
+        FROM 
+            traslado AS a
+        INNER JOIN
+            comprobante AS c ON c.idComprobante = a.idComprobante
+        INNER JOIN 
+            motivoTraslado AS mt ON mt.idMotivoTraslado = a.idMotivoTraslado
+        WHERE 
+            a.idSucursalOrigen = ?
+            AND
+            mt.nombre LIKE CONCAT('%', ?, '%')`, [
+            idSucursal,
+            filter,
+        ]);
+
+        const data = result.map(item => ({
+            idTraslado: item.idTraslado,
+
+            comprobante: {
+                idComprobante: item.idComprobante,
+                nombre: item.nombreComprobante,
+                serie: item.serie,
+                numeracion: item.numeracion,
+            },
+
+            // persona: {
+            //     idPersona: item.idPersona,
+            //     idTipoDocumento: item.idTipoDocumento,
+            //     documento: item.documento,
+            //     informacion: item.informacion,
+            //     direccion: item.direccion,
+
+            //     ubigeo: {
+            //         idUbigeo: item.idUbigeo,
+            //         codigo: item.ubigeo,
+            //         departamento: item.departamento,
+            //         provincia: item.provincia,
+            //         distrito: item.distrito,
+            //     },
+            // },
+        }));
+
+        return data;
+    }
+
     async shippingGuide(req) {
         const { idTraslado } = req.params;
 
         const result = await conec.query(`
         SELECT
             tr.idTraslado,
+
+            c.idComprobante,
+            c.nombre AS nombreComprobante,
+            a.serie,
+            a.numeracion,
 
             suo.codigoAnexo AS codigoAnexoPartida,
             suo.direccion AS direccionPartida,
@@ -721,15 +816,18 @@ class Traslado {
             ubde.ubigeo AS ubigeoLlegada
         FROM 
             traslado tr
-        LEFT JOIN sucursal suo
-            ON suo.idSucursal = tr.idSucursalOrigen
-        LEFT JOIN ubigeo ubpo
-            ON ubpo.idUbigeo = suo.idUbigeo
-        LEFT JOIN sucursal sud
-            ON sud.idSucursal = tr.idSucursalDestino
-        LEFT JOIN ubigeo ubde
-            ON ubde.idUbigeo = sud.idUbigeo
-        WHERE tr.idTraslado = ?`, [
+        INNER JOIN
+            comprobante AS c ON c.idComprobante = tr.idComprobante
+        LEFT JOIN 
+            sucursal suo ON suo.idSucursal = tr.idSucursalOrigen
+        LEFT JOIN 
+            ubigeo ubpo ON ubpo.idUbigeo = suo.idUbigeo
+        LEFT JOIN 
+            sucursal sud ON sud.idSucursal = tr.idSucursalDestino
+        LEFT JOIN 
+            ubigeo ubde ON ubde.idUbigeo = sud.idUbigeo
+        WHERE 
+            tr.idTraslado = ?`, [
             idTraslado
         ]);
 

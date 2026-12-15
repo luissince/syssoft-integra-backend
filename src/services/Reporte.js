@@ -10,8 +10,6 @@ class Reporte {
     async generarPreFacturacion(req, res, tipo) {
         try {
 
-            const bucket = firebaseService.getBucket();
-
             const comprobante = await conec.query(`
             SELECT 
                 c.nombre AS comprobante,

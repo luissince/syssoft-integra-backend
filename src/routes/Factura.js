@@ -22,9 +22,9 @@ router.get("/dashboard", async (req, res) => await factura.dashboard(req, res));
 
 router.get("/filter/:filter/:idSucursal", async (req, res) => await factura.filter(req, res));
 
-router.get("/shippingGuide/:idVenta", async (req, res) => await factura.shippingGuide(req, res));
+router.get("/shipping-guide/:idVenta", async (req, res) => await factura.shippingGuide(req, res));
 
-router.get("/shippingGuide/:idVenta/details", async (req, res) => await factura.shippingGuideDetails(req, res));
+router.get("/shipping-guide/:idVenta/details", async (req, res) => await factura.shippingGuideDetails(req, res));
 
 router.get("/pdf/:type/:idVenta/:size/:outputType", async (req, res) => await factura.pdfDocumentOrPreview(req, res));
 

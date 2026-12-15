@@ -361,8 +361,6 @@ class Cobro {
         try {
             const { idCobro, size } = req.params;
 
-            const bucket = firebaseService.getBucket();
-
             const empresa = await conec.query(`
             SELECT
                 documento,

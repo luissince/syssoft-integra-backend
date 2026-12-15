@@ -491,15 +491,19 @@ class Sunat {
                 vt.numeracion AS numeracionRef,
 
                 -- DESTINATARIO
-                COALESCE(tdc.codigo, tpt.codigo) AS codDestino,
-                COALESCE(cl.documento, emp.documento) AS documentoDestino,
-                COALESCE(cl.informacion, emp.razonSocial) AS informacionDestino,
+                tp.codigo AS codDestino,
+                p.documento AS documentoDestino,
+                p.informacion AS informacionDestino,
                 -- 
                 IFNULL(gui.numeroTicketSunat, '') AS numeroTicketSunat
             FROM 
                 guiaRemision AS gui
             INNER JOIN 
                 comprobante AS co ON co.idComprobante = gui.idComprobante
+            INNER JOIN 
+                persona AS p ON p.idPersona = gui.idPersona
+            INNER JOIN 
+                tipoDocumento AS tp ON tp.idTipoDocumento = p.idTipoDocumento 
             INNER JOIN 
                 ubigeo AS ubp ON ubp.idUbigeo = gui.idUbigeoPartida
             INNER JOIN 
@@ -514,27 +518,15 @@ class Sunat {
                 persona AS cod ON cod.idPersona = gui.idConductor
             INNER JOIN 
                 tipoDocumento AS tdp ON tdp.idTipoDocumento = cod.idTipoDocumento
-            INNER JOIN 
+
+            LEFT JOIN 
                 vehiculo AS vh ON vh.idVehiculo = gui.idVehiculo
 
             LEFT JOIN 
                 venta AS vt ON vt.idVenta = gui.idVenta
             LEFT JOIN 
                 comprobante AS cpv ON cpv.idComprobante = vt.idComprobante
-            LEFT JOIN 
-                persona AS cl ON cl.idPersona = vt.idCliente
-            LEFT JOIN 
-                tipoDocumento AS tdc ON  tdc.idTipoDocumento = cl.idTipoDocumento
 
-            LEFT JOIN
-                traslado AS tr ON tr.idTraslado = gui.idTraslado        
-            LEFT JOIN
-                sucursal AS sud ON sud.idSucursal = tr.idSucursalDestino
-            LEFT JOIN
-                empresa AS emp ON emp.idEmpresa = sud.idEmpresa
-            LEFT JOIN
-                tipoDocumento AS tpt ON tpt.idTipoDocumento = emp.idTipoDocumento
-            
             WHERE 
                 gui.idGuiaRemision = ?`, [
                 req.params.idGuiaRemision
