@@ -3,40 +3,37 @@ const conec = require('../database/mysql-connection');
 const { sendSuccess, sendError, sendSave, sendClient, sendFile } = require('../tools/Message');
 const { default: axios } = require('axios');
 const firebaseService = require('../common/fire-base');
+const { ClientError } = require('../tools/Error');
 
 class Cobro {
 
-    async list(req, res) {
-        try {
-            const lista = await conec.procedure(`CALL Listar_Cobros(?,?,?,?,?)`, [
-                parseInt(req.query.opcion),
-                req.query.buscar,
-                req.query.idSucursal,
+    async list(req) {
+        const lista = await conec.procedure(`CALL Listar_Cobros(?,?,?,?,?)`, [
+            parseInt(req.query.opcion),
+            req.query.buscar,
+            req.query.idSucursal,
 
-                parseInt(req.query.posicionPagina),
-                parseInt(req.query.filasPorPagina)
-            ]);
+            parseInt(req.query.posicionPagina),
+            parseInt(req.query.filasPorPagina)
+        ]);
 
-            const resultLista = lista.map(function (item, index) {
-                return {
-                    ...item,
-                    id: (index + 1) + parseInt(req.query.posicionPagina)
-                }
-            });
+        const resultLista = lista.map(function (item, index) {
+            return {
+                ...item,
+                id: (index + 1) + parseInt(req.query.posicionPagina)
+            }
+        });
 
-            const total = await conec.procedure(`CALL Listar_Cobros_Count(?,?,?)`, [
-                parseInt(req.query.opcion),
-                req.query.buscar,
-                req.query.idSucursal
-            ]);
+        const total = await conec.procedure(`CALL Listar_Cobros_Count(?,?,?)`, [
+            parseInt(req.query.opcion),
+            req.query.buscar,
+            req.query.idSucursal
+        ]);
 
-            return sendSuccess(res, { "result": resultLista, "total": total[0].Total });
-        } catch (error) {
-            return sendError(res, "Se produjo un error de servidor, intente nuevamente.", "Cobro/list", error);
-        }
+        return { "result": resultLista, "total": total[0].Total };
     }
 
-    async create(req, res) {
+    async create(req) {
         let connection = null;
         try {
             connection = await conec.beginTransaction();
@@ -205,21 +202,21 @@ class Cobro {
             }
 
             await conec.commit(connection);
-            return sendSave(res, {
+            return {
                 idCobro: idCobro,
                 message: "Se completo el proceso correctamente."
-            });
+            };
         } catch (error) {
             if (connection != null) {
                 await conec.rollback(connection);
             }
-            return sendError(res, "Se produjo un error de servidor, intente nuevamente.", "Cobro/list", error);
+
+            throw error;
         }
     }
 
-    async detail(req, res) {
-        try {
-            const cobro = await conec.query(`
+    async detail(req) {
+        const cobro = await conec.query(`
             SELECT 
                 c.idCobro,
                 co.nombre AS comprobante,
@@ -247,10 +244,10 @@ class Cobro {
                 usuario AS u ON u.idUsuario = c.idUsuario
             WHERE 
                 c.idCobro = ?`, [
-                req.query.idCobro
-            ]);
+            req.query.idCobro
+        ]);
 
-            const detalles = await conec.query(`
+        const detalles = await conec.query(`
             SELECT 
                 cp.nombre,
                 cb.cantidad,
@@ -261,10 +258,10 @@ class Cobro {
                 concepto as cp on cp.idConcepto = cb.idConcepto
             WHERE 
                 cb.idCobro = ?`, [
-                req.query.idCobro
-            ]);
+            req.query.idCobro
+        ]);
 
-            const transaccion = await conec.query(`
+        const transaccion = await conec.query(`
                 SELECT 
                 t.idTransaccion,
                 DATE_FORMAT(t.fecha,'%d/%m/%Y') AS fecha,
@@ -280,11 +277,11 @@ class Cobro {
                 usuario AS us ON us.idUsuario = t.idUsuario 
             WHERE 
                 t.idReferencia = ?`, [
-                req.query.idCobro
-            ]);
+            req.query.idCobro
+        ]);
 
-            for (const item of transaccion) {
-                const transacciones = await conec.query(`
+        for (const item of transaccion) {
+            const transacciones = await conec.query(`
                     SELECT 
                         b.nombre,
                         td.monto,
@@ -295,19 +292,17 @@ class Cobro {
                         banco b on td.idBanco = b.idBanco     
                     WHERE 
                         td.idTransaccion = ?`, [
-                    item.idTransaccion
-                ]);
+                item.idTransaccion
+            ]);
 
-                item.detalles = transacciones;
-            }
-
-            return sendSuccess(res, { "cabecera": cobro[0], "detalles": detalles, transaccion });
-        } catch (error) {
-            return sendError(res, "Se produjo un error de servidor, intente nuevamente.", "Cobro/list", error);
+            item.detalles = transacciones;
         }
+
+        return { "cabecera": cobro[0], "detalles": detalles, transaccion };
+
     }
 
-    async cancel(req, res) {
+    async cancel(req) {
         let connection = null;
         try {
             connection = await conec.beginTransaction();
@@ -323,8 +318,7 @@ class Cobro {
             ]);
 
             if (exists.length !== 0) {
-                await conec.rollback(connection);
-                return sendClient(res, "El cobro ya se encuentra anulado.");
+                throw new ClientError("El cobro ya se encuentra anulado.");
             }
 
             await conec.execute(connection, `
@@ -348,20 +342,20 @@ class Cobro {
             ]);
 
             await conec.commit(connection);
-            return sendSave(res, "Se anuló correctamente el cobro.");
+            return "Se anuló correctamente el cobro.";
         } catch (error) {
             if (connection != null) {
                 await conec.rollback(connection);
             }
-            return sendError(res, "Se produjo un error de servidor, intente nuevamente.", "Cobro/list", error);
+
+            throw error;
         }
     }
 
     async documentsPdfInvoices(req, res) {
-        try {
-            const { idCobro, size } = req.params;
+        const { idCobro, size } = req.params;
 
-            const empresa = await conec.query(`
+        const empresa = await conec.query(`
             SELECT
                 documento,
                 razonSocial,
@@ -372,7 +366,7 @@ class Cobro {
             FROM 
                 empresa`);
 
-            const cobro = await conec.query(`
+        const cobro = await conec.query(`
             SELECT 
                 DATE_FORMAT(p.fecha, '%d/%m/%Y') AS fecha, 
                 p.hora,
@@ -405,10 +399,10 @@ class Cobro {
                 usuario AS u ON u.idUsuario = p.idUsuario
             WHERE 
                 p.idCobro = ?`, [
-                idCobro
-            ]);
+            idCobro
+        ]);
 
-            const sucursal = await conec.query(`
+        const sucursal = await conec.query(`
             SELECT 
                 s.nombre,
                 s.telefono,
@@ -425,10 +419,10 @@ class Cobro {
                 ubigeo AS ub ON ub.idUbigeo = s.idUbigeo
             WHERE 
                 s.idSucursal = ?`, [
-                cobro[0].idSucursal
-            ]);
+            cobro[0].idSucursal
+        ]);
 
-            const detalles = await conec.query(` 
+        const detalles = await conec.query(` 
             SELECT 
                 ROW_NUMBER() OVER (ORDER BY gd.idCobroDetalle ASC) AS id,
                 p.codigo AS codigo,
@@ -443,105 +437,95 @@ class Cobro {
                 gd.idCobro = ?
             ORDER BY 
                 gd.idCobroDetalle ASC`, [
-                idCobro
-            ]);
+            idCobro
+        ]);
 
-            return {
-                "size": size,
-                "company": {
-                    ...empresa[0],
-                    rutaLogo: firebaseService.getUrl(empresa[0].rutaLogo),
+        return {
+            "size": size,
+            "company": {
+                ...empresa[0],
+                rutaLogo: firebaseService.getUrl(empresa[0].rutaLogo),
+            },
+            "branch": {
+                "nombre": sucursal[0].nombre,
+                "telefono": sucursal[0].telefono,
+                "celular": sucursal[0].celular,
+                "email": sucursal[0].email,
+                "paginaWeb": empresa[0].paginaWeb,
+                "direccion": sucursal[0].direccion,
+                "ubigeo": {
+                    "departamento": sucursal[0].departamento,
+                    "provincia": sucursal[0].provincia,
+                    "distrito": sucursal[0].distrito
+                }
+            },
+            "collection": {
+                "fecha": cobro[0].fecha,
+                "hora": cobro[0].hora,
+                "nota": cobro[0].nota,
+                "comprobante": {
+                    "nombre": cobro[0].comprobante,
+                    "serie": cobro[0].serie,
+                    "numeracion": cobro[0].numeracion
                 },
-                "branch": {
-                    "nombre": sucursal[0].nombre,
-                    "telefono": sucursal[0].telefono,
-                    "celular": sucursal[0].celular,
-                    "email": sucursal[0].email,
-                    "paginaWeb": empresa[0].paginaWeb,
-                    "direccion": sucursal[0].direccion,
-                    "ubigeo": {
-                        "departamento": sucursal[0].departamento,
-                        "provincia": sucursal[0].provincia,
-                        "distrito": sucursal[0].distrito
+                "cliente": {
+                    "documento": cobro[0].documento,
+                    "informacion": cobro[0].informacion,
+                    "direccion": cobro[0].direccion
+                },
+                "moneda": {
+                    "nombre": cobro[0].moneda,
+                    "simbolo": cobro[0].simbolo,
+                    "codiso": cobro[0].codiso
+                },
+                "usuario": {
+                    "apellidos": cobro[0].apellidos,
+                    "nombres": cobro[0].nombres
+                },
+                "cobroDetalles": detalles.map(item => {
+                    return {
+                        "id": item.id,
+                        "cantidad": item.cantidad,
+                        "monto": item.monto,
+                        "concepto": {
+                            "codigo": item.codigo,
+                            "nombre": item.concepto,
+                        },
                     }
-                },
-                "collection": {
-                    "fecha": cobro[0].fecha,
-                    "hora": cobro[0].hora,
-                    "nota": cobro[0].nota,
-                    "comprobante": {
-                        "nombre": cobro[0].comprobante,
-                        "serie": cobro[0].serie,
-                        "numeracion": cobro[0].numeracion
-                    },
-                    "cliente": {
-                        "documento": cobro[0].documento,
-                        "informacion": cobro[0].informacion,
-                        "direccion": cobro[0].direccion
-                    },
-                    "moneda": {
-                        "nombre": cobro[0].moneda,
-                        "simbolo": cobro[0].simbolo,
-                        "codiso": cobro[0].codiso
-                    },
-                    "usuario": {
-                        "apellidos": cobro[0].apellidos,
-                        "nombres": cobro[0].nombres
-                    },
-                    "cobroDetalles": detalles.map(item => {
-                        return {
-                            "id": item.id,
-                            "cantidad": item.cantidad,
-                            "monto": item.monto,
-                            "concepto": {
-                                "codigo": item.codigo,
-                                "nombre": item.concepto,
-                            },
-                        }
-                    }),
-                },
-            };
-        } catch (error) {
-            throw new Error(error.message);
-        }
+                }),
+            },
+        };
     }
 
     async documentsPdfReports(req, res) {
-        try {
-            const options = {
-                method: 'POST',
-                url: `${process.env.APP_PDF}/collection/pdf/reports`,
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                responseType: 'arraybuffer'
-            };
+        const options = {
+            method: 'POST',
+            url: `${process.env.APP_PDF}/collection/pdf/reports`,
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            responseType: 'arraybuffer'
+        };
 
-            const response = await axios.request(options);
-            return sendFile(res, response);
-        } catch (error) {
-            return sendError(res, "Se produjo un error de servidor, intente nuevamente.", "Cobro/documentsPdfReports", error);
-        }
+        const response = await axios.request(options);
+        return response;
     }
 
     async documentsPdfExcel(req, res) {
-        try {
-            const options = {
-                method: 'POST',
-                url: `${process.env.APP_PDF}/collection/excel`,
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                responseType: 'arraybuffer'
-            };
+        const options = {
+            method: 'POST',
+            url: `${process.env.APP_PDF}/collection/excel`,
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            responseType: 'arraybuffer'
+        };
 
-            const response = await axios.request(options);
-            return sendSuccess(res, response.data);
-        } catch (error) {
-            return sendError(res, "Se produjo un error de servidor, intente nuevamente.", "Cobro/documentsPdfExcel", error);
-        }
+        const response = await axios.request(options);
+        return response.data;
+
     }
 
 }
 
-module.exports = Cobro;
+module.exports = new Cobro();

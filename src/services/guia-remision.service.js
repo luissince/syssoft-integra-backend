@@ -759,8 +759,6 @@ class GuiaRemision {
         );
         const base64QR = buffer.toString('base64');
 
-        console.log(guiaRemision[0])
-
         const html = await renderTemplate(template, {
             style: cssUrl,
             icon: logoUrl,
@@ -854,8 +852,6 @@ class GuiaRemision {
                 }
             }),
         });
-
-        console.log(html)
 
         const options = {
             method: 'POST',
