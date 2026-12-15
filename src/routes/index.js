@@ -75,7 +75,8 @@ module.exports = (app) => {
     app.use('/api/agencia', require('./agencia.route'));
 
     app.use('/api/gasto', require('./gasto.route'));
-    app.use('/api/cobro', require('./ingreso.route'));
+    app.use('/api/ingreso', require('./ingreso.route'));
+    app.use('/api/cobro', require('./cobro.route'));
     app.use('/api/firebase', require('./firebase.route'));
     app.use('/api/dniruc', require('./dniruc.route'));
     app.use('/api/plazo', require('./plazo.route'));
