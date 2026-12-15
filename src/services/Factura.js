@@ -1112,26 +1112,14 @@ class Factura {
             SELECT 
                 v.idVenta,
 
+                co.idComprobante,
                 co.nombre AS nombreComprobante,
                 v.serie,
-                v.numeracion,
-
-                p.documento,
-                p.informacion,
-                p.direccion,
-
-                IFNULL(u.idUbigeo,0) AS idUbigeo,
-                IFNULL(u.departamento,'') AS departamento,
-                IFNULL(u.provincia,'') AS provincia,
-                IFNULL(u.distrito,'') AS distrito,
-                IFNULL(u.ubigeo,'') AS ubigeo
-            FROM venta AS v
+                v.numeracion
+            FROM 
+                venta AS v
             INNER JOIN comprobante AS co
                 ON co.idComprobante = v.idComprobante
-            INNER JOIN persona AS p
-                ON p.idPersona = v.idCliente
-            LEFT JOIN ubigeo AS u
-                ON u.idUbigeo = p.idUbigeo
             WHERE
                 v.idSucursal = ?
                 AND
@@ -1150,7 +1138,35 @@ class Factura {
                 filter,
                 filter,
             ]);
-            return sendSuccess(res, result);
+
+            const data = result.map(item => ({
+                idVenta: item.idVenta,
+
+                comprobante: {
+                    idComprobante: item.idComprobante,
+                    nombre: item.nombreComprobante,
+                    serie: item.serie,
+                    numeracion: item.numeracion,
+                },
+
+                // persona: {
+                //     idPersona: item.idPersona,
+                //     idTipoDocumento: item.idTipoDocumento,
+                //     documento: item.documento,
+                //     informacion: item.informacion,
+                //     direccion: item.direccion,
+
+                //     ubigeo: {
+                //         idUbigeo: item.idUbigeo,
+                //         codigo: item.ubigeo,
+                //         departamento: item.departamento,
+                //         provincia: item.provincia,
+                //         distrito: item.distrito,
+                //     },
+                // },
+            }));
+
+            return sendSuccess(res, data);
         } catch (error) {
             return sendError(res, "Se produjo un error de servidor, intente nuevamente.", "Factura/filter", error);
         }
@@ -1163,11 +1179,14 @@ class Factura {
             const result = await conec.query(`
             SELECT 
                 v.idVenta,
-                
+
+                co.idComprobante,
                 co.nombre AS nombreComprobante,
                 v.serie,
                 v.numeracion,
 
+                p.idPersona,
+                p.idTipoDocumento,
                 p.documento,
                 p.informacion,
                 p.direccion,
@@ -1179,9 +1198,9 @@ class Factura {
                 IFNULL(u.ubigeo,'') AS ubigeo
             FROM
                 venta AS v
-            INNER JOIN 
-                comprobante AS co ON co.idComprobante = v.idComprobante
-            INNER JOIN 
+            INNER JOIN
+                comprobante AS co ON co.idComprobante = v.idComprobante                
+            INNER JOIN
                 persona AS p ON p.idPersona = v.idCliente
             LEFT JOIN
                 ubigeo AS u ON u.idUbigeo = p.idUbigeo

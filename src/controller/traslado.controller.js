@@ -10,10 +10,11 @@ module.exports = {
         return sendSave(res, data);
     }),
     cancel: makeController(traslado.cancel, (req) => req),
-    pdf: asyncHandler(async (req, res) =>{
+    pdf: asyncHandler(async (req, res) => {
         const data = await traslado.pdf(req);
         return sendFile(res, data);
     }),
+    filter: makeController(traslado.filter, (req) => req),
     shippingGuide: makeController(traslado.shippingGuide, (req) => req),
 
     shippingGuideDetails: makeController(traslado.shippingGuideDetails, (req) => req),

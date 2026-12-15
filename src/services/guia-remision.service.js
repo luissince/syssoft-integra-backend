@@ -8,7 +8,7 @@ const { ClientError } = require('../tools/Error');
 class GuiaRemision {
 
     async list(req) {
-        const lista = await conec.procedure(`CALL Listar_Guia_Remision(?,?,?,?,?,?,?,?)`, [
+        const result = await conec.procedureAll(`CALL Listar_Guia_Remision(?,?,?,?,?,?,?,?)`, [
             parseInt(req.query.opcion),
             req.query.buscar,
             req.query.idSucursal,
@@ -20,34 +20,26 @@ class GuiaRemision {
             parseInt(req.query.filasPorPagina)
         ])
 
-        const resultLista = lista.map(function (item, index) {
+        const resultLista = result[0].map(function (item, index) {
             return {
                 ...item,
                 id: (index + 1) + parseInt(req.query.posicionPagina)
             }
         });
 
-        const total = await conec.procedure(`CALL Listar_Guia_Remision_Count(?,?,?,?,?,?)`, [
-            parseInt(req.query.opcion),
-            req.query.buscar,
-            req.query.idSucursal,
-            req.query.fechaInicio,
-            req.query.fechaFinal,
-            parseInt(req.query.estado),
-        ]);
-
-        return { "result": resultLista, "total": total[0].Total };
+        return { "result": resultLista, "total": Number(result[1]?.[0]?.Total ?? 0) };
     }
 
     async detail(req) {
         const guiaRemision = await conec.query(`
-        SELECT
+           SELECT
             DATE_FORMAT(gui.fecha,'%d/%m/%Y') AS fecha,
             gui.hora,
             cgui.nombre AS comprobante,
             gui.serie,
             gui.numeracion,
 
+            mdt.idModalidadTraslado,
             mdt.nombre AS modalidadTraslado,
             mvt.nombre AS motivoTraslado,
 
@@ -73,53 +65,47 @@ class GuiaRemision {
 
             gui.estado,
 
-            cv.nombre AS comprobanteRef,
-            v.serie AS serieRef,
-            v.numeracion AS numeracionRef,
+            COALESCE(cv.nombre, ct.nombre) AS comprobanteRef,
+            COALESCE(v.serie, t.serie) AS serieRef,
+            COALESCE(v.numeracion, t.numeracion) AS numeracionRef,
 
-            COALESCE(
-                CONCAT(cl.documento),
-                CONCAT(emp.documento)
-            ) AS documento,
-            COALESCE(
-                CONCAT(cl.informacion),
-                CONCAT(emp.razonSocial)
-            ) AS informacion,
-            cl.celular
+            p.documento,
+            p.informacion,
+            p.celular
         FROM
             guiaRemision AS gui
         INNER JOIN 
             comprobante AS cgui on cgui.idComprobante = gui.idComprobante
+        INNER JOIN 
+            persona AS p ON p.idPersona = gui.idPersona
         INNER JOIN 
             modalidadTraslado AS mdt ON mdt.idModalidadTraslado = gui.idModalidadTraslado
         INNER JOIN 
             motivoTraslado AS mvt ON mvt.idMotivoTraslado = gui.idMotivoTraslado
         INNER JOIN 
             tipoPeso AS tp ON tp.idTipoPeso = gui.idTipoPeso
-        LEFT JOIN 
-            vehiculo AS vh ON vh.idVehiculo = gui.idVehiculo
         INNER JOIN 
             persona AS cd ON cd.idPersona = gui.idConductor
         INNER JOIN 
             ubigeo AS up ON up.idUbigeo = gui.idUbigeoPartida
         INNER JOIN 
             ubigeo AS ul ON ul.idUbigeo = gui.idUbigeoLlegada
-        INNER JOIN 
-            usuario AS u ON u.idUsuario = gui.idUsuario
+
+        LEFT JOIN 
+            vehiculo AS vh ON vh.idVehiculo = gui.idVehiculo
 
         LEFT JOIN 
             venta AS v ON v.idVenta = gui.idVenta
         LEFT JOIN 
             comprobante AS cv on cv.idComprobante = v.idComprobante
-        LEFT JOIN 
-            persona AS cl ON cl.idPersona = v.idCliente
 
         LEFT JOIN 
-            traslado AS tr ON tr.idTraslado = gui.idTraslado
+            traslado AS t ON t.idTraslado = gui.idTraslado
         LEFT JOIN 
-            sucursal AS suc ON suc.idSucursal = tr.idSucursalDestino
-        LEFT JOIN 
-            empresa AS emp ON emp.idEmpresa = suc.idEmpresa
+            comprobante AS ct on ct.idComprobante = t.idComprobante
+
+        INNER JOIN 
+            usuario AS u ON u.idUsuario = gui.idUsuario
 
         WHERE 
             gui.idGuiaRemision = ?`, [
@@ -161,78 +147,109 @@ class GuiaRemision {
         const { idGuiaRemision } = req.params;
 
         const guiaRemision = await conec.query(`
-            SELECT
-                gui.idVenta,
-                gui.idTraslado,
+        SELECT
+            gui.idVenta,
+            gui.idTraslado,
                 
-                cv.nombre AS nombreComprobante,
-                COALESCE(v.serie, '') AS serie,
-                COALESCE(v.numeracion, '') AS numeracion,
-                cl.documento,
-                cl.informacion,
+            COALESCE(cv.nombre, ct.nombre) AS comprobante,
+            COALESCE(v.serie, t.serie) AS serie,
+            COALESCE(v.numeracion, t.numeracion) AS numeracion,
 
-                gui.idModalidadTraslado,
-                gui.idMotivoTraslado,
-                DATE_FORMAT(gui.fechaTraslado,'%Y-%m-%d') AS fechaTraslado,
-                gui.idTipoPeso,
-                gui.peso,
+            p.idPersona,
+            p.idTipoDocumento,
+            p.documento,
+            p.informacion,                
+            p.direccion,
 
-                gui.idVehiculo,
-                vh.marca,
-                vh.numeroPlaca,
+            gui.idModalidadTraslado,
+            gui.idMotivoTraslado,
+            DATE_FORMAT(gui.fechaTraslado,'%Y-%m-%d') AS fechaTraslado,
+            gui.idTipoPeso,
+            gui.peso,
 
-                gui.idConductor,
-                cd.documento AS documentoCoductor,
-                cd.informacion AS informacionConductor,
+            gui.idVehiculo,
+            vh.marca,
+            vh.numeroPlaca,
 
-                gui.codigoAnexoPartida,
-                gui.direccionPartida,
+            gui.idConductor,
+            cd.documento AS documentoCoductor,
+            cd.informacion AS informacionConductor,
 
-                gui.codigoAnexoLlegada,
-                gui.direccionLlegada,        
+            gui.codigoAnexoPartida,
+            gui.direccionPartida,
 
-                up.idUbigeo AS idUbigeopPartida,
-                up.departamento AS departamentoPartida,
-                up.provincia AS provinciaPartida,
-                up.distrito AS distritoPartida,
-                up.ubigeo AS ubigeoPartida,
+            gui.codigoAnexoLlegada,
+            gui.direccionLlegada,        
+
+            up.idUbigeo AS idUbigeopPartida,
+            up.departamento AS departamentoPartida,
+            up.provincia AS provinciaPartida,
+            up.distrito AS distritoPartida,
+            up.ubigeo AS ubigeoPartida,
                 
-                ul.idUbigeo AS idUbigeoLlegada,
-                ul.departamento AS departamentoLlegada,
-                ul.provincia AS provinciaLlegada,
-                ul.distrito AS distritoLlegada,
-                ul.ubigeo AS ubigeoLlegada
-            FROM
-                guiaRemision AS gui
-            LEFT JOIN 
-                vehiculo AS vh ON vh.idVehiculo = gui.idVehiculo
-            INNER JOIN 
-                persona AS cd ON cd.idPersona = gui.idConductor
-            INNER JOIN 
-                ubigeo AS up ON up.idUbigeo = gui.idUbigeoPartida
-            INNER JOIN 
-                ubigeo AS ul ON ul.idUbigeo = gui.idUbigeoLlegada
+            ul.idUbigeo AS idUbigeoLlegada,
+            ul.departamento AS departamentoLlegada,
+            ul.provincia AS provinciaLlegada,
+            ul.distrito AS distritoLlegada,
+            ul.ubigeo AS ubigeoLlegada
+        FROM
+            guiaRemision AS gui
+        INNER JOIN
+            persona AS p ON p.idPersona = gui.idPersona
+        INNER JOIN 
+            persona AS cd ON cd.idPersona = gui.idConductor
+        INNER JOIN 
+            ubigeo AS up ON up.idUbigeo = gui.idUbigeoPartida
+        INNER JOIN 
+            ubigeo AS ul ON ul.idUbigeo = gui.idUbigeoLlegada
 
-            LEFT JOIN 
-                venta AS v ON v.idVenta = gui.idVenta
-            LEFT JOIN 
-                comprobante AS cv on cv.idComprobante = v.idComprobante
-            LEFT JOIN 
-                persona AS cl ON cl.idPersona = v.idCliente
+        LEFT JOIN 
+            vehiculo AS vh ON vh.idVehiculo = gui.idVehiculo
 
-            LEFT JOIN
-                traslado AS tr ON tr.idTraslado = gui.idTraslado        
-            LEFT JOIN
-                sucursal AS sud ON sud.idSucursal = tr.idSucursalDestino
-            LEFT JOIN
-                empresa AS emp ON emp.idEmpresa = sud.idEmpresa
+        LEFT JOIN 
+            venta AS v ON v.idVenta = gui.idVenta
+        LEFT JOIN 
+            comprobante AS cv on cv.idComprobante = v.idComprobante
 
-            WHERE  
-                gui.idGuiaRemision = ?`, [
-            idGuiaRemision,
+        LEFT JOIN 
+            traslado AS t ON t.idTraslado = gui.idTraslado
+        LEFT JOIN 
+            comprobante AS ct on ct.idComprobante = t.idComprobante
+
+        WHERE  
+            gui.idGuiaRemision = ?`, [
+            idGuiaRemision
         ]);
 
-        return { cabecera: guiaRemision[0] };
+        const guiaRemisionDetalles = await conec.query(`
+        SELECT
+            p.codigo,
+            gd.idProducto,
+            p.nombre AS producto,
+            md.nombre AS medida, 
+            p.imagen,
+            gd.cantidad
+        FROM
+            guiaRemisionDetalle AS gd
+        INNER JOIN
+            producto AS p ON p.idProducto = gd.idProducto
+        INNER JOIN 
+            medida AS md ON md.idMedida = p.idMedida
+        WHERE 
+            gd.idGuiaRemision = ?
+        ORDER BY 
+            gd.idGuiaRemisionDetalle ASC`, [
+            idGuiaRemision
+        ]);
+
+        const detalles = guiaRemisionDetalles.map(item => {
+            return {
+                ...item,
+                imagen: firebaseService.getUrl(item.imagen),
+            }
+        });
+
+        return { cabecera: guiaRemision[0], detalles };
     }
 
     async create(req) {
@@ -246,6 +263,9 @@ class GuiaRemision {
             const {
                 idVenta,
                 idTraslado,
+
+                idPersona,
+
                 idSucursal,
                 idComprobante,
                 idModalidadTraslado,
@@ -296,9 +316,13 @@ class GuiaRemision {
 
             await conec.execute(connection, `INSERT INTO guiaRemision(
                 idGuiaRemision,
+
                 idSucursal,
                 idVenta,          
                 idTraslado,
+
+                idPersona,
+
                 idComprobante,
                 serie,
                 numeracion,
@@ -321,11 +345,14 @@ class GuiaRemision {
                 hora,
                 estado,
                 idUsuario
-            ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [
+            ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [
                 idGuiaRemision,
                 idSucursal,
                 idVenta,
                 idTraslado,
+
+                idPersona,
+
                 idComprobante,
                 comprobante[0].serie,
                 numeracion,
@@ -402,12 +429,10 @@ class GuiaRemision {
 
             if (guiaRemision.length === 0) {
                 throw new ClientError("La guía de remisión no existe.");
-
             }
 
             if (guiaRemision[0].estado === 3) {
                 throw new ClientError("Por el momento la guía de remisión ya se encuentra en estado anulado.");
-
             }
 
             await conec.execute(connection, `
@@ -415,6 +440,10 @@ class GuiaRemision {
                     guiaRemision 
                 SET
                     idVenta = ?,
+                    idTraslado = ?,
+
+                    idPersona = ?,
+
                     idModalidadTraslado = ?,
                     idMotivoTraslado = ?,
                     fechaTraslado = ?,
@@ -440,6 +469,10 @@ class GuiaRemision {
                 WHERE
                     idGuiaRemision = ?`, [
                 req.body.idVenta,
+                req.body.idTraslado,
+
+                req.body.idPersona,
+
                 req.body.idModalidadTraslado,
                 req.body.idMotivoTraslado,
                 req.body.fechaTraslado,
@@ -636,18 +669,20 @@ class GuiaRemision {
             u.apellidos,
             u.nombres,
             --
-            COALESCE(v.serie, '-') AS serieRef,
-            COALESCE(v.numeracion, '-') AS numeracionRef,
-            COALESCE(cv.nombre, '-') AS comprobanteRef,
+            COALESCE(cv.nombre, ct.nombre) AS comprobanteRef,
+            COALESCE(v.serie, t.serie) AS serieRef,
+            COALESCE(v.numeracion, t.numeracion) AS numeracionRef,
             --
-            COALESCE(cl.documento, emp.documento) AS documentoCliente,
-            COALESCE(cl.informacion, emp.razonSocial) AS informacionCliente,
+            p.documento AS documentoCliente,
+            p.informacion AS informacionCliente,
             --
             gui.codigoHash
         FROM
             guiaRemision AS gui
         INNER JOIN 
             comprobante AS cgui on cgui.idComprobante = gui.idComprobante
+        INNER JOIN 
+            persona AS p ON p.idPersona = gui.idPersona
         INNER JOIN 
             modalidadTraslado AS mdt ON mdt.idModalidadTraslado = gui.idModalidadTraslado
         INNER JOIN 
@@ -669,15 +704,11 @@ class GuiaRemision {
             venta AS v ON v.idVenta = gui.idVenta
         LEFT JOIN 
             comprobante AS cv on cv.idComprobante = v.idComprobante
+
         LEFT JOIN 
-            persona AS cl ON cl.idPersona = v.idCliente
-                
-        LEFT JOIN
-            traslado AS tr ON tr.idTraslado = gui.idTraslado        
-        LEFT JOIN
-            sucursal AS sud ON sud.idSucursal = tr.idSucursalDestino
-        LEFT JOIN
-            empresa AS emp ON emp.idEmpresa = sud.idEmpresa
+            traslado AS t ON t.idTraslado = gui.idTraslado
+        LEFT JOIN 
+            comprobante AS ct on ct.idComprobante = t.idComprobante
 
         WHERE 
             gui.idGuiaRemision = ?`, [
@@ -724,6 +755,8 @@ class GuiaRemision {
             guiaRemision[0].codigoHash ?? 'https://www.syssoftintegra.com/',
         );
         const base64QR = buffer.toString('base64');
+
+        console.log(guiaRemision[0])
 
         const html = await renderTemplate(template, {
             style: cssUrl,
@@ -791,7 +824,7 @@ class GuiaRemision {
                     "apellidos": guiaRemision[0].apellidos,
                     "nombres": guiaRemision[0].nombres
                 },
-                "venta": {
+                "documentoRelacionado": {
                     "comprobante": {
                         "nombre": guiaRemision[0].comprobanteRef,
                         "serie": guiaRemision[0].serieRef,
@@ -818,6 +851,8 @@ class GuiaRemision {
                 }
             }),
         });
+
+        console.log(html)
 
         const options = {
             method: 'POST',

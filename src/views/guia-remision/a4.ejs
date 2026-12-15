@@ -54,15 +54,15 @@
             <%= guiaRemision.hora %>
         </p>
         <p class="mb-1"><span class="font-weight-bold">Doc. Relacionado:</span>
-          <%= guiaRemision.venta.comprobante.nombre %>
-            <%= guiaRemision.venta.comprobante.serie %>-<%= guiaRemision.venta.comprobante.numeracion %>
+            <%= guiaRemision.documentoRelacionado.comprobante.nombre %>
+            <%= guiaRemision.documentoRelacionado.comprobante.serie %>-<%= guiaRemision.documentoRelacionado.comprobante.numeracion %>
         </p>
         <p><span class="font-weight-bold">Destinatario</span></p>
         <p><span>RUC / DNI: </span>
-          <%= guiaRemision.venta.cliente.documento %>
+          <%= guiaRemision.documentoRelacionado.cliente.documento %>
         </p>
         <p class="mb-1"><span>informacion:</span>
-          <%= guiaRemision.venta.cliente.informacion %>
+          <%= guiaRemision.documentoRelacionado.cliente.informacion %>
         </p>
 
         <p class="mb-1"><span class="font-weight-bold">Dirección de Partida:</span>
