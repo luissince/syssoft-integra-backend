@@ -465,6 +465,8 @@ class GuiaRemision {
                     codigoHash = NULL,
                     numeroTicketSunat = NULL,
 
+                    fecha = ?,
+
                     idUsuario = ?
                 WHERE
                     idGuiaRemision = ?`, [
@@ -490,6 +492,7 @@ class GuiaRemision {
                 req.body.idUbigeoLlegada,
                 // currentDate(),
                 // currentTime(),
+                req.body.fechaTraslado,
                 req.body.idUsuario,
                 req.body.idGuiaRemision
             ]);
