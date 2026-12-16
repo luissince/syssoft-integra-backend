@@ -2,7 +2,8 @@ const conec = require('../database/mysql-connection');
 
 class Dashboard {
 
-    async init(fechaInicio, fechaFinal, idSucursal) {
+    async init(req) {
+         const { fechaInicio, fechaFinal, idSucursal } = req.query;
         const result = await conec.procedureAll(`CALL Dashboard_Init(?,?,?)`, [
             fechaInicio,
             fechaFinal,

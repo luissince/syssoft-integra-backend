@@ -10,8 +10,6 @@ const {
 } = require('../tools/Tools');
 const { sendSuccess, sendError, sendSave, sendFile } = require("../tools/Message");
 const firebaseService = require('../common/fire-base');
-const redisService = require('../common/redis');
-const { PRODUCT_FILTER_WEB, PRODUCT_FILTER_WEB_ID, PRODUCT_FILTER_WEB_RELATED_ID } = require('../common/constants/redis.constants');
 const { default: axios } = require("axios");
 const { ClientError } = require('../tools/Error');
 
@@ -892,11 +890,6 @@ class Producto {
                 ]);
             }
 
-            // Invalidar caché del producto
-            const cacheKey = PRODUCT_FILTER_WEB_ID(req.body.idProducto)
-
-            await redisService.delete(cacheKey);
-
             await conec.commit(connection);
             return sendSave(res, "Los datos se actualizarón correctamente.");
         } catch (error) {
@@ -1010,11 +1003,6 @@ class Producto {
             }
 
             await conec.commit(connection);
-
-            // Invalidar caché del producto
-            const cacheKey = PRODUCT_FILTER_WEB_ID(req.body.idProducto)
-
-            await redisService.delete(cacheKey);
 
             return sendSave(res, "Se eliminó correctamente el producto.");
         } catch (error) {
@@ -1209,35 +1197,6 @@ class Producto {
                 web AS w
             LIMIT 1`);
 
-            const filterData = {
-                idAlmacen: web[0]?.idAlmacen,
-                buscar: buscar || '',
-                categorias: categoriasCSV || '',
-                marcas: marcasCSV || '',
-                colores: coloresCSV || '',
-                tallas: tallasCSV || '',
-                sabores: saboresCSV || '',
-                precioMin,
-                precioMax,
-                posicionPagina: parseInt(posicionPagina),
-                filasPorPagina: parseInt(filasPorPagina),
-            };
-
-            const cacheKey = PRODUCT_FILTER_WEB(filterData);
-
-            // 1. Buscar en Redis
-            const cached = await redisService.get(cacheKey);
-
-            if (cached) {
-                console.log('Redis HIT:', cacheKey);
-
-                return sendSuccess(
-                    res,
-                    JSON.parse(cached)
-                );
-            }
-
-            // 2. Si no existe en Redis, consultar DB
             const lista = await conec.procedure(`CALL Listar_Productos_Web(?,?,?,?,?,?,?,?,?,?,?)`, [
                 toNullString(web[0]?.idAlmacen),
                 toNullString(buscar),
@@ -1272,20 +1231,11 @@ class Producto {
                 toNullNumber(precioMax),
             ]);
 
-            // 3. Construir respuesta
             const response = this._mapFilterWebResponse(
                 newLista,
                 rows[0].Total
             );
 
-            // 4. Guardar respuesta completa en Redis
-            await redisService.set(
-                cacheKey,
-                JSON.stringify(response),
-                3600 // 1 hora
-            );
-
-            // 5. Responder
             return sendSuccess(res, response);
         } catch (error) {
             return sendError(res, "Se produjo un error de servidor, intente nuevamente.", "Producto/filterWeb", error);
@@ -1296,18 +1246,6 @@ class Producto {
         try {
             const { idProducto } = req.params;
 
-            const cacheKey = PRODUCT_FILTER_WEB_ID(idProducto);
-
-            // 1. Buscar en Redis
-            const cached = await redisService.get(cacheKey);
-
-            if (cached) {
-                console.log('Redis HIT:', cacheKey);
-
-                return sendSuccess(res, JSON.parse(cached));
-            }
-
-            // 2. Si no existe en Redis, consultar DB
             const web = await conec.query(`
             SELECT
                 w.idWeb,
@@ -1445,7 +1383,6 @@ class Producto {
                 idProducto
             ]);
 
-            // 3. Construir respuesta
             const response = this._mapFilterWebIdResponse(
                 producto[0],
                 detalles,
@@ -1455,13 +1392,6 @@ class Producto {
                 sabores,
             );
 
-            // 4. Guardar respuesta completa en Redis
-            await redisService.set(
-                cacheKey,
-                JSON.stringify(response),
-            );
-
-            // 5. Responder
             return sendSuccess(res, response);
         } catch (error) {
             return sendError(res, "Se produjo un error de servidor, intente nuevamente.", "Producto/filterWebPages", error);
@@ -1472,17 +1402,6 @@ class Producto {
         try {
             const { idProducto, idCategoria } = req.params;
 
-            const cacheKey = PRODUCT_FILTER_WEB_RELATED_ID(idProducto, idCategoria);
-
-            // 1. Buscar en Redis
-            const cached = await redisService.get(cacheKey);
-
-            if (cached) {
-                console.log('Redis HIT:', cacheKey);
-                return sendSuccess(res, JSON.parse(cached));
-            }
-
-            // 2. Si no existe en Redis, consultar DB
             const web = await conec.query(`
             SELECT
                 w.idWeb,
@@ -1545,13 +1464,6 @@ class Producto {
 
             // 3. Construir respuesta
             const response = this._mapFilterWebRelationsIdResponse(list);
-
-            // 4. Guardar respuesta completa en Redis
-            await redisService.set(
-                cacheKey,
-                JSON.stringify(response),
-                21600
-            );
 
             // 5. Responder
             return sendSuccess(res, response);

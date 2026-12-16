@@ -1,66 +1,19 @@
+const { makeController, asyncHandler } = require('../common/handlers/async.handler');
 const catalogo = require('../services/catalogo.service');
-const { sendSuccess, sendError } = require('../tools/Message');
-
-async function list(req, res) {
-    try {
-        const data = await catalogo.list(req.query);
-        return sendSuccess(res, data);
-    } catch (error) {
-        return sendError(res, "Se produjo un error de servidor, intente nuevamente.", "Catalogo/list", error);
-    }
-}
-
-async function create(req, res) {
-    try {
-        const data = await catalogo.create(req.body);
-        return sendSuccess(res, data);
-    } catch (error) {
-        return sendError(res, "Se produjo un error de servidor, intente nuevamente.", "Catalogo/create", error);
-    }
-}
-
-async function id(req, res) {
-    try {
-        const data = await catalogo.id(req.params);
-        return sendSuccess(res, data);
-    } catch (error) {
-        return sendError(res, "Se produjo un error de servidor, intente nuevamente.", "Catalogo/id", error);
-    }
-}
-
-async function detail(req, res) {
-    try {
-        const data = await catalogo.detail(req.params);
-        return sendSuccess(res, data);
-    } catch (error) {
-        return sendError(res, "Se produjo un error de servidor, intente nuevamente.", "Catalogo/detail", error);
-    }
-}
-
-async function update(req, res) {
-    try {
-        const data = await catalogo.update(req.body);
-        return sendSuccess(res, data);
-    } catch (error) {
-        return sendError(res, "Se produjo un error de servidor, intente nuevamente.", "Catalogo/update", error);
-    }
-}
-
-async function documentsPdfCatalog(req, res) {
-    try {
-        const data = await catalogo.documentsPdfCatalog(req.params);
-        // return sendFile(res, data);
-        return sendSuccess(res, data);
-    } catch (error) {
-        return sendError(res, error.message || "Se produjo un error de servidor, intente nuevamente.", "Producto/documentsPdfCatalog", error);
-    }
-}
+const { sendSave, sendFile } = require('../tools/Message');
 
 module.exports = {
-    list,
-    create,
-    id,
-    detail,
-    update,
-    documentsPdfCatalog
+    list: makeController(catalogo.list, (req) => req),
+    create: asyncHandler(async (req, res) => {
+        const data = await catalogo.create(req);
+        return sendSave(res, data);
+    }),
+    id: makeController(catalogo.id, (req) => req),
+    detail: makeController(catalogo.detail, (req) => req),
+    update: asyncHandler(async (req, res) => {
+        const data = await catalogo.update(req);
+        return sendSave(res, data);
+    }),
+    pdf: makeController(catalogo.pdf, req => req),
+    pdfWebhook: makeController(catalogo.pdfWebhook, (req) => req),
 };
