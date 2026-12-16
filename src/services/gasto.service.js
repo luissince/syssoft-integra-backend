@@ -1,42 +1,40 @@
-const { currentDate, currentTime, generateNumericCode, generateAlphanumericCode } = require('../tools/Tools');
+const { currentDate, currentTime, generateNumericCode, generateAlphanumericCode, renderTemplate, formatNumberWithZeros, rounded, formatDecimal } = require('../tools/Tools');
 const conec = require('../database/mysql-connection');
-const { sendSuccess, sendError, sendSave, sendClient, sendFile } = require('../tools/Message');
 const { default: axios } = require('axios');
 const firebaseService = require('../common/fire-base');
+const { ClientError } = require('../tools/Error');
+const NumberLleters = require('../tools/NumberLleters');
+const { cssUrl, logoUrl } = require('../common/constants/paths.constants');
 
 class Gasto {
 
-    async list(req, res) {
-        try {
-            const lista = await conec.procedure(`CALL Listar_Gastos(?,?,?,?,?)`, [
-                parseInt(req.query.opcion),
-                req.query.buscar,
-                req.query.idSucursal,
+    async list(req) {
+        const lista = await conec.procedure(`CALL Listar_Gastos(?,?,?,?,?)`, [
+            parseInt(req.query.opcion),
+            req.query.buscar,
+            req.query.idSucursal,
 
-                parseInt(req.query.posicionPagina),
-                parseInt(req.query.filasPorPagina)
-            ]);
+            parseInt(req.query.posicionPagina),
+            parseInt(req.query.filasPorPagina)
+        ]);
 
-            const resultLista = lista.map(function (item, index) {
-                return {
-                    ...item,
-                    id: (index + 1) + parseInt(req.query.posicionPagina)
-                }
-            });
+        const resultLista = lista.map(function (item, index) {
+            return {
+                ...item,
+                id: (index + 1) + parseInt(req.query.posicionPagina)
+            }
+        });
 
-            const total = await conec.procedure(`CALL Listar_Gastos_Count(?,?,?)`, [
-                parseInt(req.query.opcion),
-                req.query.buscar,
-                req.query.idSucursal
-            ]);
+        const total = await conec.procedure(`CALL Listar_Gastos_Count(?,?,?)`, [
+            parseInt(req.query.opcion),
+            req.query.buscar,
+            req.query.idSucursal
+        ]);
 
-            return sendSuccess(res, { "result": resultLista, "total": total[0].Total });
-        } catch (error) {
-            return sendError(res, "Se produjo un error de servidor, intente nuevamente.", "Gasto/list", error);
-        }
+        return { "result": resultLista, "total": total[0].Total };
     }
 
-    async create(req, res) {
+    async create(req) {
         let connection = null;
         try {
             connection = await conec.beginTransaction();
@@ -204,21 +202,21 @@ class Gasto {
             }
 
             await conec.commit(connection);
-            return sendSave(res, {
+            return {
                 idGasto: idGasto,
                 message: "Se completo el proceso correctamente."
-            });
+            };
         } catch (error) {
             if (connection != null) {
                 await conec.rollback(connection);
             }
-            return sendError(res, "Se produjo un error de servidor, intente nuevamente.", "Gasto/create", error);
+
+            throw error;
         }
     }
 
-    async detail(req, res) {
-        try {
-            const gasto = await conec.query(`
+    async detail(req,) {
+        const gasto = await conec.query(`
             SELECT 
                 g.idGasto,
                 co.nombre AS comprobante,
@@ -246,10 +244,10 @@ class Gasto {
                 usuario AS u ON u.idUsuario = g.idUsuario
             WHERE 
                 g.idGasto = ?`, [
-                req.query.idGasto
-            ]);
+            req.query.idGasto
+        ]);
 
-            const detalles = await conec.query(`
+        const detalles = await conec.query(`
             SELECT 
                 cp.nombre,
                 gd.cantidad,
@@ -260,10 +258,10 @@ class Gasto {
                 concepto as cp on cp.idConcepto = gd.idConcepto
             WHERE 
                 gd.idGasto = ?`, [
-                req.query.idGasto
-            ]);
+            req.query.idGasto
+        ]);
 
-            const transaccion = await conec.query(`
+        const transaccion = await conec.query(`
                 SELECT 
                 t.idTransaccion,
                 DATE_FORMAT(t.fecha,'%d/%m/%Y') AS fecha,
@@ -279,11 +277,11 @@ class Gasto {
                 usuario AS us ON us.idUsuario = t.idUsuario
             WHERE 
                 t.idReferencia = ?`, [
-                req.query.idGasto
-            ]);
+            req.query.idGasto
+        ]);
 
-            for (const item of transaccion) {
-                const transacciones = await conec.query(`
+        for (const item of transaccion) {
+            const transacciones = await conec.query(`
                     SELECT 
                         b.nombre,
                         td.monto,
@@ -294,19 +292,16 @@ class Gasto {
                         banco b on td.idBanco = b.idBanco     
                     WHERE 
                         td.idTransaccion = ?`, [
-                    item.idTransaccion
-                ]);
+                item.idTransaccion
+            ]);
 
-                item.detalles = transacciones;
-            }
-
-            return sendSuccess(res, { "cabecera": gasto[0], detalles, transaccion });
-        } catch (error) {
-            return sendError(res, "Se produjo un error de servidor, intente nuevamente.", "Gasto/list", error);
+            item.detalles = transacciones;
         }
+
+        return { "cabecera": gasto[0], detalles, transaccion };
     }
 
-    async cancel(req, res) {
+    async cancel(req) {
         let connection = null;
         try {
             connection = await conec.beginTransaction();
@@ -322,8 +317,7 @@ class Gasto {
             ]);
 
             if (exists.length !== 0) {
-                await conec.rollback(connection);
-                return sendClient(res, "El gasto ya se encuentra anulado.");
+                throw new ClientError("El gasto ya se encuentra anulado.");
             }
 
             await conec.execute(connection, `
@@ -347,200 +341,243 @@ class Gasto {
             ]);
 
             await conec.commit(connection);
-            return sendSave(res, "Se anuló correctamente el gasto.");
+            return "Se anuló correctamente el gasto.";
         } catch (error) {
             if (connection != null) {
                 await conec.rollback(connection);
             }
-            return sendError(res, "Se produjo un error de servidor, intente nuevamente.", "Gasto/cancel", error);
+            throw error;
         }
     }
 
-    async documentsPdfInvoices(req, res) {
-        try {
-            const { idGasto, size } = req.params;
+    async pdfDocument(req) {
+        const { idGasto, size } = req.params;
 
-            const empresa = await conec.query(`
-            SELECT
-                documento,
-                razonSocial,
-                nombreEmpresa,
-                rutaLogo,
-                paginaWeb,
-                tipoEnvio
-            FROM 
-                empresa`);
+        const empresa = await conec.query(`
+        SELECT
+            documento,
+            razonSocial,
+            nombreEmpresa,
+            paginaWeb,
+            rutaLogo
+        FROM 
+            empresa`);
 
-            const gasto = await conec.query(`
-            SELECT 
-                DATE_FORMAT(p.fecha, '%d/%m/%Y') AS fecha, 
-                p.hora,
-                p.idSucursal,
-                p.nota,
-
-                c.nombre AS comprobante,
-                p.serie,
-                p.numeracion,
-
-                cp.documento,
-                cp.informacion,
-                cp.direccion,
-
-                m.nombre AS moneda,
-                m.simbolo,
-                m.codiso,
-
-                u.apellidos,
-                u.nombres
-            FROM 
-                gasto AS p
-            INNER JOIN
-                comprobante AS c ON c.idComprobante = p.idComprobante
-            INNER JOIN
-                persona AS cp ON cp.idPersona = p.idPersona
-            INNER JOIN
-                moneda AS m ON m.idMoneda = p.idMoneda
-            INNER JOIN
-                usuario AS u ON u.idUsuario = p.idUsuario
-            WHERE 
-                p.idGasto = ?`, [
-                idGasto
-            ]);
-
-            const sucursal = await conec.query(`
-            SELECT 
-                s.nombre,
-                s.telefono,
-                s.celular,
-                s.email,
-                s.direccion,
-
-                ub.departamento,
-                ub.provincia,
-                ub.distrito
-            FROM 
-                sucursal AS s
-            INNER JOIN
-                ubigeo AS ub ON ub.idUbigeo = s.idUbigeo
-            WHERE 
-                s.idSucursal = ?`, [
-                gasto[0].idSucursal
-            ]);
-
-            const detalles = await conec.query(` 
-            SELECT 
-                ROW_NUMBER() OVER (ORDER BY gd.idGastoDetalle ASC) AS id,
-                p.codigo AS codigo,
-                p.nombre AS concepto,
-                gd.cantidad,
-                gd.monto
-            FROM 
-                gastoDetalle AS gd
-            INNER JOIN 
-                concepto AS p ON gd.idConcepto = p.idConcepto
-            WHERE 
-                gd.idGasto = ?
-            ORDER BY 
-                gd.idGastoDetalle ASC`, [
-                idGasto
-            ]);
-
-            return {
-                "size": size,
-                "company": {
-                    ...empresa[0],
-                    rutaLogo: firebaseService.getUrl(empresa[0].rutaLogo),
-                },
-                "branch": {
-                    "nombre": sucursal[0].nombre,
-                    "telefono": sucursal[0].telefono,
-                    "celular": sucursal[0].celular,
-                    "email": sucursal[0].email,
-                    "paginaWeb": empresa[0].paginaWeb,
-                    "direccion": sucursal[0].direccion,
-                    "ubigeo": {
-                        "departamento": sucursal[0].departamento,
-                        "provincia": sucursal[0].provincia,
-                        "distrito": sucursal[0].distrito
-                    }
-                },
-                "expense": {
-                    "fecha": gasto[0].fecha,
-                    "hora": gasto[0].hora,
-                    "nota": gasto[0].nota,
-                    "comprobante": {
-                        "nombre": gasto[0].comprobante,
-                        "serie": gasto[0].serie,
-                        "numeracion": gasto[0].numeracion
-                    },
-                    "proveedor": {
-                        "documento": gasto[0].documento,
-                        "informacion": gasto[0].informacion,
-                        "direccion": gasto[0].direccion
-                    },
-                    "moneda": {
-                        "nombre": gasto[0].moneda,
-                        "simbolo": gasto[0].simbolo,
-                        "codiso": gasto[0].codiso
-                    },
-                    "usuario": {
-                        "apellidos": gasto[0].apellidos,
-                        "nombres": gasto[0].nombres
-                    },
-                    "gastoDetalles": detalles.map(item => {
-                        return {
-                            "id": item.id,
-                            "cantidad": item.cantidad,
-                            "monto": item.monto,
-                            "concepto": {
-                                "codigo": item.codigo,
-                                "nombre": item.concepto,
-                            },
-                        }
-                    }),
-                },
-            };
-        } catch (error) {
-            throw new Error(error.message);
+        if (empresa.length === 0) {
+            throw new ClientError("No se pudo obtener datos de empresa, vuelve a recargar la vista.");
         }
+
+        const sucursal = await conec.query(`
+        SELECT 
+            s.nombre,
+            s.telefono,
+            s.celular,
+            s.email,
+            s.direccion,
+
+            ub.departamento,
+            ub.provincia,
+            ub.distrito
+        FROM 
+            sucursal AS s
+        INNER JOIN
+            ubigeo AS ub ON ub.idUbigeo = s.idUbigeo
+        WHERE 
+            s.principal = 1`);
+
+        if (sucursal.length === 0) {
+            throw new ClientError("No se pudo obtener datos del sucursal, vuelve a recargar la vista.")
+        }
+
+        const gasto = await conec.query(`
+        SELECT 
+            DATE_FORMAT(p.fecha, '%d/%m/%Y') AS fecha, 
+            p.hora,
+            p.idSucursal,
+            p.nota,
+
+            c.nombre AS comprobante,
+            p.serie,
+            p.numeracion,
+
+            cp.documento,
+            cp.informacion,
+            cp.direccion,
+
+            m.nombre AS moneda,
+            m.simbolo,
+            m.codiso,
+
+            u.apellidos,
+            u.nombres
+        FROM 
+            gasto AS p
+        INNER JOIN
+            comprobante AS c ON c.idComprobante = p.idComprobante
+        INNER JOIN
+            persona AS cp ON cp.idPersona = p.idPersona
+        INNER JOIN
+            moneda AS m ON m.idMoneda = p.idMoneda
+        INNER JOIN
+            usuario AS u ON u.idUsuario = p.idUsuario
+        WHERE 
+            p.idGasto = ?`, [
+            idGasto
+        ]);
+
+        const detalles = await conec.query(` 
+        SELECT 
+            ROW_NUMBER() OVER (ORDER BY gd.idGastoDetalle ASC) AS id,
+            p.codigo AS codigo,
+            p.nombre AS concepto,
+            gd.cantidad,
+            gd.monto
+        FROM 
+            gastoDetalle AS gd
+        INNER JOIN 
+            concepto AS p ON gd.idConcepto = p.idConcepto
+        WHERE 
+            gd.idGasto = ?
+        ORDER BY 
+            gd.idGastoDetalle ASC`, [
+            idGasto
+        ]);
+
+        const numeracion = formatNumberWithZeros(
+            gasto[0].numeracion,
+        );
+        const title = `GUIA DE REMISION ${gasto[0].serie}-${numeracion} - ${gasto[0].informacion}`;
+
+        const template = size === 'A4' ? 'gasto/document/a4' : 'gasto/document/ticket';
+
+        const total = detalles.reduce(
+            (accumulator, item) => accumulator + item.monto * item.cantidad,
+            0,
+        );
+
+        const html = await renderTemplate(template, {
+            formatDecimal,
+            "style": cssUrl,
+            "icon": logoUrl,
+            "title": title,
+            "size": size,
+            "empresa": {
+                ...empresa[0],
+                rutaLogo: firebaseService.getUrl(empresa[0].rutaLogo),
+            },
+            "sucursal": {
+                ...sucursal[0],
+                ubigeo: {
+                    departamento: sucursal[0].departamento,
+                    provincia: sucursal[0].provincia,
+                    distrito: sucursal[0].distrito
+                }
+            },
+            "gasto": {
+                "fecha": gasto[0].fecha,
+                "hora": gasto[0].hora,
+                "nota": gasto[0].nota,
+                "comprobante": {
+                    "nombre": gasto[0].comprobante,
+                    "serie": gasto[0].serie,
+                    "numeracion": gasto[0].numeracion
+                },
+                "proveedor": {
+                    "documento": gasto[0].documento,
+                    "informacion": gasto[0].informacion,
+                    "direccion": gasto[0].direccion
+                },
+                "moneda": {
+                    "nombre": gasto[0].moneda,
+                    "simbolo": gasto[0].simbolo,
+                    "codiso": gasto[0].codiso
+                },
+                "usuario": {
+                    "apellidos": gasto[0].apellidos,
+                    "nombres": gasto[0].nombres
+                },
+            },
+            detalles: detalles.map(item => {
+                return {
+                    "id": item.id,
+                    "cantidad": item.cantidad,
+                    "monto": item.monto,
+                    "concepto": {
+                        "codigo": item.codigo,
+                        "nombre": item.concepto,
+                    },
+                }
+            }),
+            total,
+            importLetras: new NumberLleters().getResult(
+                String(rounded(total)),
+                gasto[0].moneda,
+            ),
+        });
+
+        const options = {
+            method: 'POST',
+            url: `${process.env.APP_PDF}/html-to-pdf`,
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            data: {
+                title: title,
+                htmlContent: html,
+                paper: {
+                    paperType: size,
+                    width: 0,
+                    height: 0,
+                },
+                outputType: 'pdf'
+            },
+            timeout: 60000,
+            responseType: 'arraybuffer'
+        };
+
+        const response = await axios.request(options);
+        return response;
     }
 
-    async documentsPdfReports(req, res) {
-        try {
-            const options = {
-                method: 'POST',
-                url: `${process.env.APP_PDF}/expense/pdf/reports`,
-                headers: {
-                    'Content-Type': 'application/json',
+    async pdfList(req, res) {
+        const options = {
+            method: 'POST',
+            url: `${process.env.APP_PDF}/html-to-pdf`,
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            data: {
+                title: title,
+                htmlContent: html,
+                paper: {
+                    paperType: size,
+                    width: 0,
+                    height: 0,
                 },
-                responseType: 'arraybuffer'
-            };
+                outputType: 'pdf'
+            },
+            timeout: 60000,
+            responseType: 'arraybuffer'
+        };
 
-            const response = await axios.request(options);
-            return sendFile(res, response);
-        } catch (error) {
-            return sendError(res, "Se produjo un error de servidor, intente nuevamente.", "Gasto/documentsPdfReports", error);
-        }
+        const response = await axios.request(options);
+        return response;
     }
 
-    async documentsPdfExcel(req, res) {
-        try {
-            const options = {
-                method: 'POST',
-                url: `${process.env.APP_PDF}/expense/excel`,
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                responseType: 'arraybuffer'
-            };
+    async excel(req, res) {
+        const options = {
+            method: 'POST',
+            url: `${process.env.APP_PDF}/expense/excel`,
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            responseType: 'arraybuffer'
+        };
 
-            const response = await axios.request(options);
-            return sendSuccess(res, response.data);
-        } catch (error) {
-            return sendError(res, "Se produjo un error de servidor, intente nuevamente.", "Gasto/documentsPdfExcel", error);
-        }
+        const response = await axios.request(options);
+        return response.data;
     }
 
 }
 
-module.exports = Gasto;
+module.exports = new Gasto();

@@ -7,14 +7,15 @@ const {
     formatDecimal,
 } = require('../tools/Tools');
 const firebaseService = require('../common/fire-base');
-const RabbitMQ = require('../common/rabbitmq');
 const S3Singleton = require('../common/s3');
 const { cssUrl, noImageUrl, catalogCssUrl, logoUrl } = require('../common/constants/paths.constants');
-const { CATALOG_PDF_GENERATED_PATTERN, CATALOG_PDF_GENERATED_QUEUE } = require('../common/constants/queues.constants');
+const { AxiosError, default: axios } = require('axios');
 
 class Catalogo {
 
-    async list(data) {
+    async list(req) {
+        const data = req.query;
+
         const list = await conec.procedure(`CALL Listar_Catalogos(?,?,?,?)`, [
             parseInt(data.opcion),
             data.buscar,
@@ -37,7 +38,9 @@ class Catalogo {
         return { "result": resultLista, "total": total[0].Total };
     }
 
-    async create(data) {
+    async create(req) {
+        const data = req.body;
+
         let connection = null;
         try {
             connection = await conec.beginTransaction();
@@ -96,7 +99,9 @@ class Catalogo {
         }
     }
 
-    async id(data) {
+    async id(req) {
+        const data = req.params;
+
         const catalogo = await conec.query(`
         SELECT 
             p.idCatalogo,
@@ -153,7 +158,9 @@ class Catalogo {
         return { "cabecera": catalogo[0], "detalles": listaDetalles };
     }
 
-    async detail(data) {
+    async detail(req) {
+        const data = req.params;
+
         const catalogo = await conec.query(`
         SELECT 
             p.idCatalogo,
@@ -202,7 +209,9 @@ class Catalogo {
         };
     }
 
-    async update(data) {
+    async update(req) {
+        const data = req.body;
+
         let connection = null;
         try {
             connection = await conec.beginTransaction();
@@ -276,7 +285,9 @@ class Catalogo {
         }
     }
 
-    async documentsPdfCatalog(data) {
+    async pdf(req) {
+        const data = req.params;
+
         const catalogo = await conec.query(`
             SELECT 
                 c.nombre,
@@ -427,6 +438,9 @@ class Catalogo {
             productos: listaProductos,
         });
 
+        // Enviar el mensaje a la cola
+        // RabbitMQ.publish(CATALOG_PDF_GENERATED_QUEUE, CATALOG_PDF_GENERATED_PATTERN, payload);
+
         const payload = {
             title: title,
             htmlContent: html,
@@ -435,16 +449,38 @@ class Catalogo {
                 width: 0,
                 height: 0,
             },
+            outputType: 'pdf',
+            executionMode: "background",
             data: {
                 idCatalogo: data.idCatalogo,
                 tenant: process.env.DB_NAME,
-                documento: empresa[0].documento,
-                webhook: `${process.env.APP_URL}/api/catalogo/documents/pdf/webhook`
+                documento: empresa[0].documento,                
+                webhook: `${process.env.APP_URL}/api/catalogo/pdf/webhook`
             }
         };
 
-        // Enviar el mensaje a la cola
-        RabbitMQ.publish(CATALOG_PDF_GENERATED_QUEUE, CATALOG_PDF_GENERATED_PATTERN, payload);
+        const options = {
+            method: 'POST',
+            url: `${process.env.APP_PDF}/html-to-pdf`,
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            data: payload
+        };
+
+        const response = await axios.request(options);
+
+
+        if (response.status < 200 || response.status >= 300) {
+            const error = new AxiosError(
+                'No se pudo enviar el catálogo a procesar.',
+                'ERR_BAD_RESPONSE'
+            );
+
+            throw error;
+        }
+
+        console.log(response.data)
 
         await conec.query(`
             UPDATE 
@@ -460,6 +496,39 @@ class Catalogo {
             status: "procesando",
             message: "Se ha enviado el mensaje a la cola. Intente nuevamente en un par de minutos."
         };
+    }
+
+    async pdfWebhook(req) {
+        let connection = null;
+
+        try {
+            const { key, status, idCatalogo } = req.body;
+
+            connection = await conec.beginTransaction();
+
+            await conec.execute(connection, `
+            UPDATE
+                catalogo 
+            SET
+                pdfKey = ?,
+                pdfEstado = ?
+            WHERE
+                idCatalogo = ?`, [
+                key,
+                status,
+                idCatalogo
+            ]);
+
+            await conec.commit(connection);
+
+            return "Ok";
+        } catch (error) {
+            if (connection != null) {
+                await conec.rollback(connection);
+            }
+
+            throw error;
+        }
     }
 }
 

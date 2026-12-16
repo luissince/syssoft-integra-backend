@@ -32,8 +32,6 @@ module.exports = (app) => {
     app.use('/api/usuario', require('./usuario.route'));
 
     app.use('/api/concepto', require('./Concepto'));
-    app.use('/api/gasto', require('./Gasto'));
-    app.use('/api/cobro', require('./Cobro'));
     app.use('/api/acceso', require('./acceso.route'));
     app.use('/api/notacredito', require('./NotaCredito'));
 
@@ -76,7 +74,9 @@ module.exports = (app) => {
     app.use('/api/tipo/pedido', require('./tipo-pedido.route'));
     app.use('/api/agencia', require('./agencia.route'));
 
-    app.use('/api/firebase', require('./firebase.route'));
+    app.use('/api/gasto', require('./gasto.route'));
+    app.use('/api/cobro', require('./cobro.route'));
+    // app.use('/api/firebase', require('./firebase.route'));
     app.use('/api/dniruc', require('./dniruc.route'));
     app.use('/api/plazo', require('./plazo.route'));
     app.use('/api/ycloud', require('./ycloud.route'));

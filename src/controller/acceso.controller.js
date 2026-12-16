@@ -1,35 +1,15 @@
+const { makeController, asyncHandler } = require('../common/handlers/async.handler');
 const acceso = require('../services/acceso.service');
-const { sendSuccess, sendError } = require('../tools/Message');
-
-async function accesos(req, res) {
-    try {
-        const data = await acceso.accesos(req.params.idPerfil);
-        return sendSuccess(res, data);
-    } catch (error) {
-        return sendError(res, "Se produjo un error de servidor, intente nuevamente.", "Acceso/accesos", error);
-    }
-}
-
-async function save(req, res) {
-    try {
-        const data = await acceso.save(req.body);
-        return sendSuccess(res, data);
-    } catch (error) {
-        return sendError(res, "Se produjo un error de servidor, intente nuevamente.", "Acceso/save", error);
-    }
-}
-
-async function update(req, res) {
-    try {
-        const data = await acceso.update(req.body);
-        return sendSuccess(res, data);
-    } catch (error) {
-        return sendError(res, "Se produjo un error de servidor, intente nuevamente.", "Acceso/update", error);
-    }
-}
+const { sendSave } = require('../tools/Message');
 
 module.exports = {
-    accesos,
-    save,
-    update
+    accesos: makeController(acceso.accesos, (req) => req),
+    save: asyncHandler(async (req, res) => {
+        const data = await acceso.save(req);
+        return sendSave(res, data);
+    }),
+    update: asyncHandler(async (req, res) => {
+        const data = await acceso.update(req);
+        return sendSave(res, data);
+    }),
 };
