@@ -796,8 +796,8 @@ class Traslado {
 
             c.idComprobante,
             c.nombre AS nombreComprobante,
-            a.serie,
-            a.numeracion,
+            tr.serie,
+            tr.numeracion,
 
             suo.codigoAnexo AS codigoAnexoPartida,
             suo.direccion AS direccionPartida,

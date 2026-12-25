@@ -1,11 +1,8 @@
 const { currentDate } = require('../tools/Tools');
 const { sendSuccess, sendError, sendFile, sendClient } = require('../tools/Message');
-const Factura = require('./Factura');
 const { default: axios } = require('axios');
 const conec = require('../database/mysql-connection');
 const ErrorAxios = require('../tools/ErrorAxios');
-
-const factura = new Factura();
 
 class Sunat {
 
@@ -22,7 +19,7 @@ class Sunat {
 
                 parseInt(req.query.posicionPagina),
                 parseInt(req.query.filasPorPagina)
-            ])
+            ]);
 
             const resultLista = lista.map(function (item, index) {
                 return {

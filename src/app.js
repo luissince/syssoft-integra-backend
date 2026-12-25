@@ -17,6 +17,7 @@ app.use(morgan('dev'));
 const allowedOrigins = [
     "http://localhost:3666",
     "http://localhost:3000",
+    "http://localhost:5174",
 
     "https://www.leatsac.com",
     "https://app.leatsac.com",

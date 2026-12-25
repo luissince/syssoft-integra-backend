@@ -1804,6 +1804,10 @@ class Factura {
                 bancos: bancos
             });
 
+            if (outputType === "html") {
+                return sendSuccess(res, html);
+            }
+
             const options = {
                 method: 'POST',
                 url: `${process.env.APP_PDF}/html-to-pdf`,
